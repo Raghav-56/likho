@@ -59,7 +59,7 @@ support सपोर्ट
 for फॉर
 force फोर्स
 open ओपन
-color कलर
+color/colour कलर
 background बैकग्राउंड
 template टेम्पलेट
 tab टैब
@@ -71,7 +71,7 @@ preferences प्रेफरेंसेस
 terminal टर्मिनल
 alt अल्ट
 keys कीज़
-programs प्रोग्राम्स
+programs/programmes प्रोग्राम्स
 access एक्सेस
 format फॉर्मेट
 page पेज
@@ -82,7 +82,7 @@ trigger ट्रिगर
 close क्लोज
 auto ऑटो
 correct करेक्ट
-dialog डायलॉग
+dialog/dialogue डायलॉग
 box बॉक्स
 office ऑफिस
 writer राइटर
@@ -104,7 +104,7 @@ factor फैक्टर
 enter एंटर
 error एरर
 fix फिक्स
-program प्रोग्राम
+program/programme प्रोग्राम
 elements एलिमेंट्स
 mouse माउस
 objects ऑब्जेक्ट्स
