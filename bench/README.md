@@ -18,6 +18,8 @@ We sorted each device by error on conversational speech or whole support recordi
 | base.en | ARM | 30.8 / 16.6 | 39.3 [31.2, 47.9] | 23.1 | 8.4 [5.8, 11.0] | 0.205 | 44.1 | 9 |
 | tiny.en | ARM | 41.2 / 22.5 | 50.2 [40.4, 60.7] | 31.2 | 9.8 [7.2, 12.8] | 0.100 | 51.6 | 8 |
 | nemotron | ARM | 20.6 / 10.6 | 30.6 [24.4, 36.5] | 17.2 | 10.9 [8.9, 13.2] | 0.194 | 28.0 | 6 |
+| qwen17 | T4 | 9.7 / 4.8 | 14.4 [9.6, 20.1] | 8.0 | 3.0 [1.7, 4.3] | 0.135 | 15.6 | 1 |
+| qwen06 | T4 | 12.6 / 5.8 | 18.5 [13.5, 23.6] | 10.2 | 5.7 [3.7, 8.1] | 0.127 | 21.5 | 2 |
 
 ### Hindi
 
@@ -26,6 +28,8 @@ We sorted each device by error on conversational speech or whole support recordi
 | nemotron | ARM | 15.5 / 7.6 | 18.6 [15.0, 22.4] | 9.8 | 10.5 [8.6, 12.8] | 0.200 | 21.1 | 4 |
 | hi-tiny | ARM | 22.5 / 12.4 | 30.9 [25.9, 36.5] | 20.6 | 19.6 [14.3, 26.4] | 0.137 | 33.0 | 7 |
 | hi-swift | ARM | 102.3 / 118.8 | 103.6 [102.1, 105.3] | 119.4 | 48.1 [37.9, 59.9] | 0.134 | 101.7 | 8 |
+| qwen17 | T4 | 15.0 / 5.9 | 16.3 [13.6, 19.5] | 6.9 | 9.1 [6.0, 12.9] | 0.440 | 22.6 | 4 |
+| qwen06 | T4 | 20.9 / 13.0 | 26.5 [22.4, 30.8] | 16.9 | 14.2 [10.9, 18.3] | 0.417 | 31.2 | 4 |
 
 ### Hinglish
 
@@ -36,6 +40,8 @@ Except for the original-script column, this table uses the shared Roman spelling
 | nemotron | ARM | 65.9 / 66.8 | 51.8 / 39.0 | 54.1 [43.4, 65.3] | 39.3 | 9.4 [5.2, 14.7] | 0.209 | 56.5 | 4 |
 | hi-tiny | ARM | 105.4 / 104.7 | 104.1 / 84.0 | 99.1 [72.4, 132.3] | 80.1 | 20.2 [14.5, 26.3] | 0.198 | 102.3 | 11 |
 | hi-swift | ARM | 135.0 / 100.0 | 56.8 / 34.4 | 95.5 [49.2, 181.3] | 43.3 | 25.5 [21.3, 30.0] | 0.205 | 59.6 | 5 |
+| qwen17 | T4 | 62.1 / 63.8 | 47.3 / 34.6 | 50.9 [40.3, 61.5] | 36.0 | 9.1 [5.6, 12.8] | 0.443 | 60.5 | 6 |
+| qwen06 | T4 | 58.8 / 52.8 | 49.1 / 33.6 | 52.1 [40.9, 63.4] | 35.4 | 13.7 [8.4, 19.7] | 0.373 | 57.6 | 7 |
 
 ### CPU cost and controls
 
@@ -47,6 +53,8 @@ Except for the original-script column, this table uses the shared Roman spelling
 | nemotron | 4.39 | 1379 | 0.144 | 0.181 | 0.180 | 0 |
 | parakeet | 8.42 | 1587 | 0.069 | n/a | n/a | 0 |
 | tiny.en | 0.53 | 341 | 0.033 | n/a | n/a | 0 |
+
+The 2 T4 runs produced 0 words across 12 control trials.
 
 Runs with four consecutive repetitions and the number of affected inputs include hi-swift (1), hi-tiny (16).
 
