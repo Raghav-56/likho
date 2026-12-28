@@ -35,10 +35,8 @@ These are the GitHub Latest release tags checked on 2026-12-28.
 - Match the documented OpenAI multipart endpoint where practical. Use a separate queue for the browser so upload acknowledgment stays independent of inference. [OpenAI audio API](https://platform.openai.com/docs/api-reference/audio/createTranscription)
 - Primary implementation references for [uv projects](https://docs.astral.sh/uv/concepts/projects/layout/), [Pydantic models](https://docs.pydantic.dev/latest/concepts/models/), [HTTPX timeouts](https://www.python-httpx.org/advanced/timeouts/) and [SSE reconnect](https://html.spec.whatwg.org/multipage/server-sent-events.html).
 
-## Local code reviewed read-only
+## Kaggle
 
-| Checkout | Revision | What to reuse |
-| --- | --- | --- |
-| `kaggle-compute` | `84aae86` | Invoke the installed runner as a separate tool. It verifies uploads, supports checkpoints and attempts cancellation on normal exit, errors and SIGTERM. Keep its session records isolated so Likho can retry orphan cleanup. No runner code is vendored. |
+Run `kaggle-compute` as a separate tool. It verifies uploads, supports checkpoints and attempts cancellation on normal exit, errors and SIGTERM. Likho keeps its session records apart so it can retry a cleanup that failed.
 
 The Kaggle notebook must be private and configured by its owner. Upload only job audio chunks and model parameters. Do not retain a session or pass credentials through the runner's logged environment arguments. A network failure can delay cancellation, so check recorded sessions before requesting another.

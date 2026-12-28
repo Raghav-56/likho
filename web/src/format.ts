@@ -32,12 +32,12 @@ export function day(iso: string | number, now = clock.value): string {
   return (new Date(then).getFullYear() === new Date(now).getFullYear() ? dayMonth : dayMonthYear).format(then);
 }
 
-/** "in about 5 minutes", "by 9:40 pm", "by 8:05 pm tomorrow" */
-export function by(iso: string | number, now = clock.value): string {
+/** A deadline is "within 5 minutes", an estimate "in about 5 minutes". Later times are "by 9:40 pm", "by 8:05 pm tomorrow" */
+export function by(iso: string | number, now = clock.value, soon = 'within'): string {
   const then = +new Date(iso);
   const minutes = Math.round((then - now) / 60_000);
-  if (minutes <= 1) return 'in about a minute';
-  if (minutes <= 15) return `in about ${minutes} minutes`;
+  if (minutes <= 1) return `${soon} a minute`;
+  if (minutes <= 15) return `${soon} ${minutes} minutes`;
   const label = day(then, now);
   return `by ${time(then)}${label === 'Today' ? '' : ` ${label.toLowerCase()}`}`;
 }
@@ -85,7 +85,7 @@ function gpuWait(): string {
   if (gpu.active) return 'Waiting for its turn on the GPU';
   if (gpu.hours_left_today !== null && gpu.hours_left_today <= 0) return "Waiting for a GPU. Today's GPU hours are used up";
   if (gpu.next_start_at && Date.parse(gpu.next_start_at) > clock.value + 60_000) {
-    return `Waiting for a GPU, which starts ${by(gpu.next_start_at)}`;
+    return `Waiting for a GPU, which starts ${by(gpu.next_start_at, clock.value, 'in about')}`;
   }
   return 'Waiting for a GPU to start';
 }
@@ -108,7 +108,7 @@ export function describe(t: Transcript): Progress | null {
   const down = laneDown(t);
   if (down) text = t.status === 'queued' || t.status === 'waiting_for_gpu' ? 'Saved, not started' : 'Paused';
   const guess = !down && t.estimated_ready_at && Date.parse(t.estimated_ready_at) > clock.value
-    ? `Ready ${by(t.estimated_ready_at)}` : undefined;
+    ? `Ready ${by(t.estimated_ready_at, clock.value, 'in about')}` : undefined;
   const due = t.due_at ? (late ? `Late, was due at ${time(t.due_at)}` : undefined) : undefined;
   const wanted = !guess && !late && t.due_at && !down ? `Due ${by(t.due_at)}` : undefined;
   return { text, detail: [due, guess, wanted].filter(Boolean).join('. ') || undefined, tone, done };

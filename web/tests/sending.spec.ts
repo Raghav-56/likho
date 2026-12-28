@@ -7,7 +7,7 @@ test('sends with one tap and remembers the choices', async ({ likho, page }) => 
   await page.getByRole('radio', { name: 'Best' }).check();
   await page.getByLabel('Language').selectOption('hinglish');
   await page.getByLabel('Hindi letters').selectOption('roman');
-  await expect(page.locator('.send-bar')).toContainText('Text in about 5 minutes');
+  await expect(page.locator('.send-bar')).toContainText('Text within 5 minutes');
   await likho.sendButton.click();
   await expect(likho.heading('Received 2 voice notes')).toBeVisible();
   const { notes } = await likho.mock();
