@@ -123,7 +123,7 @@ def main():
     counts = defaultdict(Counter)
     freq = Counter(w for text in texts for w in tokens(text))
     examples = {}
-    for key, text, pred in zip(keys, texts, output):
+    for key, text, pred in zip(keys, texts, output, strict=True):
         words = tokens(text)
         slots = [loans.get(w) or set(hindi[w]) or {w} for w in words]
         got = tokens(pred)
@@ -131,7 +131,7 @@ def main():
         if direct or len(got) != len(words):
             got = alignment(slots, got)
         assert len(words) == len(got), (key, len(words), len(got))
-        for w, token, slot in zip(words, got, slots):
+        for w, token, slot in zip(words, got, slots, strict=True):
             if w in loans:
                 group = 'loans'
             elif w in hindi and hindi[w] and freq[w] >= 2:

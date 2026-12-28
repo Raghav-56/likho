@@ -1,6 +1,12 @@
 # Likho speech benchmarks
 
-**Interim results.** On a four-core ARM host, start with Parakeet TDT v3 for English and Nemotron 3.5 for Hindi. Hinglish is harder, especially when speakers alternate languages mid-sentence. See [picks.json](picks.json) for the current choices and [models.json](models.json) for exact revisions. The [survey](research.md) covers model cards, licence terms, runtime support and script conversion.
+What Likho uses, and why. The settings are in [likho/models.toml](../likho/models.toml), exact revisions of everything tested in [models.json](models.json), and the [survey](research.md) covers licences and runtimes.
+
+- **English, Quick: Parakeet TDT v3.** Fewest errors of the CPU models, and 14 times faster than the speech itself.
+- **Hindi and Hinglish, Quick: Nemotron 3.5.** About half the errors of the next CPU model on conversation, at five times the speed of the speech.
+- **Best: Qwen3-ASR 1.7B for every language.** Fewest errors on English and Hindi conversation and on whole Hinglish notes. One model also means one GPU session for a mixed batch.
+- **Hinglish could change.** Shunya's Hinglish model did better on short noisy tutorial clips (40.0% against 50.9%, with overlapping intervals), but worse on whole notes (17.3% against 9.1%). Both sets are weak: the first has misaligned references and the second repeats three scripts. We need real Hinglish voice notes to settle it.
+- **Better has no model of its own.** No slower CPU model beat Quick, so the app does not offer it.
 
 ## Reading the results
 
@@ -125,7 +131,7 @@ python score.py "$DATA" "$DATA"/cpu-{parakeet,nemotron}-1.json
 
 To convert Collabora and Oriserve checkpoints, install torch 2.8.0 and transformers 4.57.3 in the benchmark environment before running [fetch-models.py](fetch-models.py). Run a single CPU process at nice 19 with two threads. Each checkpoint is a complete JSON file replaced after every item. Use a fresh directory if you change decoding or clip selection.
 
-For a separately approved GPU run, set KC to the kaggle-compute checkout, NOTEBOOK to a private notebook and LABEL to the approved queue job. Start with [smoke.py](smoke.py) and one public Common Voice MP3 uploaded as sample.mp3 together with cuda.py and picks.json. Use two T4s. The runner checks both cards and assigns one model per device. Keep Qwen in a separate session because its Transformers version differs.
+For a separately approved GPU run, set KC to the kaggle-compute checkout, NOTEBOOK to a private notebook and LABEL to the approved queue job. Start with [smoke.py](smoke.py) and one public Common Voice MP3 uploaded as sample.mp3 together with cuda.py and models.json. Use two T4s. The runner checks both cards and assigns one model per device. Keep Qwen in a separate session because its Transformers version differs.
 
 ```bash
 export JOBS='[[["large-v3",1],["hi-apex",1]],[["turbo",1],["hi-prime",1]]]'

@@ -1,16 +1,15 @@
 """Run on a fresh two-T4 notebook with one public English example."""
-import json
 import os
 import shutil
 import subprocess
 import sys
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 print(len(list(Path('/kaggle/input').glob('*'))), 'mounted inputs',
       len(os.sched_getaffinity(0)), 'CPUs', shutil.disk_usage('.').free, 'free bytes')
 subprocess.run(['nvidia-smi', '--query-gpu=name,memory.free,memory.total', '--format=csv'], check=True)
-from cuda import install
+from cuda import install  # noqa: E402, I001
+
 install()
 subprocess.run([sys.executable, '-c', '''
 import json
@@ -25,7 +24,7 @@ audio, rate = sf.read('sample.mp3', dtype='float32')
 audio = resample_poly(audio, 16000, rate).astype(np.float32)
 from huggingface_hub import snapshot_download
 
-model = json.loads(Path('picks.json').read_text())['models']['tiny.en']
+model = json.loads(Path('models.json').read_text())['tiny.en']
 path = snapshot_download(model['id'], revision=model['revision'])
 
 

@@ -62,7 +62,8 @@ def spell(word: str) -> str:
             units[index][1] = ""
     if last and units[last][1] in ("aa", "ee"):
         units[last][1] = units[last][1][0].replace("e", "i")
-    return "".join(consonant + vowel for consonant, vowel in units)
+    # People type "dabaen" and "logaut", not "dabaaen" and "logaaut".
+    return re.sub(r"aa+(?=[euo])", "a", "".join(consonant + vowel for consonant, vowel in units))
 
 
 @lru_cache(maxsize=1)
