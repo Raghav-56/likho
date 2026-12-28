@@ -1,0 +1,25 @@
+{
+  "name": "likho-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "mock": "node mock/server.mjs",
+    "test": "playwright test"
+  },
+  "dependencies": {
+    "@preact/signals": "^2.12.0",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@fontsource-variable/anek-devanagari": "^6.0.0",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "lucide-preact": "^1.96.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}
