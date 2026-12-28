@@ -2,13 +2,14 @@ import { signal, useSignalEffect } from '@preact/signals';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Check, CircleAlert, Copy, Ellipsis, Pause, Pencil, Play, Redo2, Share2, Trash2, Undo2 } from 'lucide-preact';
 import { api, reachable } from './api';
-import { cacheGet, cachePut } from './db';
+import { deleteNote } from './deletes';
+import { readDraft, saveDraft, saveOnLeaving, writeDraft } from './drafts';
 import { align } from './diff';
 import {
   day, describe, DEVANAGARI, DEVICE, LANGUAGE, latest, length, open, QUALITY, SCRIPT, shown, textOf, time, URGENCY,
 } from './format';
 import { back } from './router';
-import { complain, deleteNote, type Draft, draftKey, dropDraft, isFull, keep, lastChoices, loadNote, notes, pickChoices, say } from './state';
+import { complain, isFull, keep, lastChoices, loadNote, notes, pickChoices, say } from './state';
 import type { Choices, Language, Note, Segment, Transcript, Urgency } from './types';
 import { ChoiceFields, Hanging, Sheet, State } from './ui';
 
@@ -118,40 +119,33 @@ function Editor({ note, transcript, done }: { note: Note; transcript: Transcript
   const [state, setState] = useState<'' | 'saving' | 'saved' | 'kept'>('');
   const area = useRef<HTMLTextAreaElement>(null);
   const timer = useRef(0);
-  const dirty = useRef(false);
-  const save = async (keepalive = false) => {
+  const strokes = useRef(0);
+  const save = async () => {
     clearTimeout(timer.current);
-    if (!dirty.current) return;
-    dirty.current = false;
-    const text = area.current!.value;
+    const at = strokes.current;
     setState('saving');
-    try {
-      const next = await api.edit(note.id, transcript.id, text === transcript.text ? null : text, keepalive);
-      keep([next], true);
-      if (!dirty.current) await dropDraft(transcript.id);
-      setState('saved');
-    } catch {
-      dirty.current = true;
-      setState('kept');
-      timer.current = window.setTimeout(save, 10_000);
-    }
+    const result = await saveDraft(transcript.id);
+    if (at !== strokes.current) return; // the next save reports
+    setState(result);
+    if (result === 'kept') timer.current = window.setTimeout(save, 10_000);
   };
   useEffect(() => {
-    void cacheGet<Draft>(draftKey(transcript.id)).then((draft) => {
-      if (draft && area.current) { area.current.value = draft.text ?? transcript.text; dirty.current = true; void save(); }
+    void readDraft(transcript.id).then((draft) => {
+      if (!draft || !area.current || strokes.current) return;
+      area.current.value = draft.text ?? transcript.text;
+      void save();
     });
     area.current!.focus();
-    const leave = () => void save(true);
+    const leave = () => saveOnLeaving(transcript.id);
     addEventListener('pagehide', leave);
-    return () => { removeEventListener('pagehide', leave); void save(); clearTimeout(timer.current); };
+    return () => { removeEventListener('pagehide', leave); clearTimeout(timer.current); void saveDraft(transcript.id); };
   }, []);
   return (
     <div class="editor">
       <textarea ref={area} aria-label="Transcript" defaultValue={textOf(transcript)} spellcheck={false} onInput={(e) => {
-        dirty.current = true;
+        strokes.current++;
         const text = e.currentTarget.value;
-        const draft: Draft = { note: note.id, transcript: transcript.id, text: text === transcript.text ? null : text };
-        void cachePut(draftKey(transcript.id), draft);
+        writeDraft(note.id, transcript.id, text === transcript.text ? null : text);
         clearTimeout(timer.current);
         timer.current = window.setTimeout(save, 800);
       }} />
@@ -159,7 +153,7 @@ function Editor({ note, transcript, done }: { note: Note; transcript: Transcript
         <span role="status">
           {{ '': 'Saves as you type', saving: 'Saving', saved: 'Saved', kept: `Kept on this ${DEVICE} until Likho can be reached` }[state]}
         </span>
-        <button class="button primary" onClick={() => { void save(); done(); }}><Check aria-hidden="true" /> Done</button>
+        <button class="button primary" onClick={done}><Check aria-hidden="true" /> Done</button>
       </div>
     </div>
   );
@@ -290,7 +284,7 @@ export function NotePage({ id }: { id: string }) {
   const run = latest(note);
   const pick = note.transcripts.find((t) => t.id === chosen) ?? shown(note)
     ?? note.transcripts.find((t) => t.status === 'done') ?? note.transcripts.find((t) => t.text) ?? run;
-  const text = textOf(pick);
+  const text = original && pick ? pick.text : textOf(pick); // what is on screen, so also what is copied
   const finished = note.transcripts.filter((t) => t.status === 'done' || (t.text && !open(t)))
     .sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
   const other = finished.find((t) => t.id === against && t.id !== pick?.id);
@@ -326,6 +320,7 @@ export function NotePage({ id }: { id: string }) {
   };
   const sendLetters = async (from: Transcript, script: 'devanagari' | 'roman') => {
     const before = new Set(note.transcripts.map((t) => t.id));
+    await saveDraft(from.id); // so the server knows about an edit made a moment ago
     const changed = await api.script(id, from.id, script);
     const name = script === 'roman' ? 'Roman letters' : 'देवनागरी';
     // Text with a hand edit stays as it is, and the other letters come as a new version.
@@ -415,7 +410,7 @@ export function NotePage({ id }: { id: string }) {
           )}
           {(pick.edited_text === null || original) && pick.segments.length
             ? <Timed segments={pick.segments} play={play} />
-            : <Plain text={original ? pick.text : text} />}
+            : <Plain text={text} />}
           {!whole && <p class="hint">{state === 'offline' ? `Only the start of this text is on this ${DEVICE}.` : 'Loading the rest'}</p>}
           {pick.translation && <section class="translation"><h2>English translation</h2><Plain text={pick.translation} /></section>}
         </>

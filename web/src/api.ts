@@ -12,13 +12,19 @@ export class ApiError extends Error {
   get offline() { return this.status === 0; }
 }
 
-function seen(status: number) {
+/** Moves at every sign-in and sign-out, so that a late reply to an older request says nothing about now. */
+let epoch = 0;
+signedIn.subscribe(() => { epoch++; });
+
+function seen(status: number, asked: number) {
   reachable.value = status < 502;
+  if (asked !== epoch) return;
   if (status === 401) signedIn.value = false;
   else if (status < 300) signedIn.value = true; // a 429 from the sign-in route proves nothing
 }
 
 async function call<T>(path: string, init?: RequestInit & { json?: unknown }): Promise<T> {
+  const asked = epoch;
   let response: Response;
   try {
     response = await fetch(path, {
@@ -26,13 +32,13 @@ async function call<T>(path: string, init?: RequestInit & { json?: unknown }): P
       ...(init && 'json' in init && {
         body: JSON.stringify(init.json), headers: { 'Content-Type': 'application/json' },
       }),
-      signal: init?.signal ?? (init?.keepalive ? undefined : AbortSignal.timeout(20_000)),
+      signal: init?.signal ?? AbortSignal.timeout(20_000),
     });
   } catch (error) {
     if ((error as DOMException).name !== 'AbortError') reachable.value = false;
     throw new ApiError(0, "Can't reach Likho. Check your connection and try again.");
   }
-  seen(response.status);
+  seen(response.status, asked);
   const body = response.status === 204 ? null : await response.json().catch(() => null);
   if (!response.ok) {
     const detail = typeof body?.detail === 'string' ? body.detail : `Likho answered with error ${response.status}.`;
@@ -80,6 +86,7 @@ export const api = {
 /** XMLHttpRequest, because fetch cannot report upload progress. */
 export const upload = (progress: (id: string, done: number) => void): Send => (item, form) =>
   new Promise((resolve, reject) => {
+    const asked = epoch;
     const request = new XMLHttpRequest();
     request.open('POST', '/api/notes');
     request.responseType = 'json';
@@ -90,7 +97,7 @@ export const upload = (progress: (id: string, done: number) => void): Send => (i
     request.upload.onprogress = (e) => { alive(); progress(item.id, e.total ? e.loaded / e.total : 0); };
     request.onload = () => {
       clearTimeout(stall);
-      seen(request.status);
+      seen(request.status, asked);
       resolve(new HttpReply(request.status, request.response, request.getResponseHeader('Date')));
     };
     request.onerror = request.onabort = () => {

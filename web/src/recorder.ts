@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals';
 import { tx } from './db';
+import { DEVICE } from './format';
 import { add, say } from './state';
 
 export const recording = signal<{ paused: boolean; seconds: number } | null>(null);
@@ -20,13 +21,26 @@ const dropChunks = (id: string) => tx('chunks', 'readwrite', (s) => {
   cursor.onsuccess = () => { if (cursor.result) { s.delete(cursor.result.primaryKey); cursor.result.continue(); } };
 });
 
-async function finish(id: string) {
+/** True once this recording is an ordinary unsent note. Until then its pieces stay where they are. */
+async function finish(id: string): Promise<boolean> {
   const chunks = await chunksOf(id);
   if (chunks.length) {
-    await add([{ blob: new Blob(chunks.map((c) => c.blob), { type: chunks[0].type }), name: chunks[0].name }], 'record');
+    const blob = new Blob(chunks.map((c) => c.blob), { type: chunks[0].type });
+    if (!await add([{ blob, name: chunks[0].name }], 'record')) {
+      unfinished = true;
+      say(`Your recording is safe, but this ${DEVICE} has no room to get it ready. Free some space, then open Likho again.`,
+        undefined, undefined, 12_000);
+      return false;
+    }
   }
   await dropChunks(id);
+  return true;
 }
+/** Some recording could not be finished for lack of room. */
+let unfinished = false;
+document.addEventListener('visibilitychange', () => {
+  if (unfinished && !recorder && document.visibilityState === 'visible') void recoverRecordings();
+});
 
 export async function startRecording() {
   if (recorder || starting) return;
@@ -90,8 +104,12 @@ export async function startRecording() {
     stream.getTracks().forEach((t) => t.stop());
     void context.close();
     void awake?.release();
-    await writing;
-    if (keep) await finish(id); else await dropChunks(id);
+    try {
+      await writing;
+      if (keep) await finish(id); else await dropChunks(id);
+    } catch {
+      unfinished = true; // the pieces are still stored
+    }
     release();
     recorder = undefined;
     recording.value = null;
@@ -108,12 +126,12 @@ addEventListener('beforeunload', (event) => { if (recording.value) event.prevent
 
 /** Turns recordings cut off by a crash or a closed page into ordinary unsent notes. */
 export async function recoverRecordings() {
+  unfinished = false;
   const all = await tx<Chunk[]>('chunks', 'readonly', (s) => s.getAll());
   for (const id of new Set(all.map((c) => c.recording))) {
     await navigator.locks.request(`recording-${id}`, { ifAvailable: true }, async (lock) => {
       if (!lock) return;
-      await finish(id);
-      say('A recording that was cut off has been kept.');
+      if (await finish(id)) say('A recording that was cut off has been kept.');
     });
   }
 }

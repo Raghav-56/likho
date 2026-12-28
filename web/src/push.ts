@@ -38,6 +38,14 @@ export async function turnOn() {
   await readPush();
 }
 
+/** Signing out ends the server's side of the subscription. If this browser still has its own, register it again. */
+export async function renewPush() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || Notification.permission !== 'granted') return;
+  const registration = await navigator.serviceWorker.getRegistration();
+  const subscription = await registration?.pushManager.getSubscription();
+  if (subscription) await api.subscribe(subscription.toJSON());
+}
+
 export async function turnOff() {
   const registration = await navigator.serviceWorker.getRegistration();
   const subscription = await registration?.pushManager.getSubscription();

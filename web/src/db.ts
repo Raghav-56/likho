@@ -40,4 +40,27 @@ export async function tx<T>(
 
 export const cacheGet = <T>(key: string) => tx<T | undefined>('cache', 'readonly', (s) => s.get(key));
 export const cachePut = (key: string, value: unknown) => tx('cache', 'readwrite', (s) => s.put(value, key));
-export const cacheClear = () => tx('cache', 'readwrite', (s) => s.clear());
+
+/** The rest of every cache key that starts with this. */
+export const keysFrom = async (prefix: string) =>
+  (await tx('cache', 'readonly', (s) => s.getAllKeys(IDBKeyRange.bound(prefix, `${prefix}\uffff`))))
+    .map((k) => String(k).slice(prefix.length));
+
+// ---- text saved for reading offline
+
+/** Removes it and remembers that nobody is signed in. Unsent audio, unsaved edits and waiting deletes stay. */
+export const purge = () => tx('cache', 'readwrite', (s) => { s.delete('notes'); s.put(true, 'signed-out'); });
+export const wasSignedOut = async () => !!await cacheGet('signed-out');
+export const signedInAgain = () => tx('cache', 'readwrite', (s) => s.delete('signed-out'));
+/** Refused after a sign-out in any tab, also when that happened a moment ago. */
+export const saveNotes = (value: unknown) => tx('cache', 'readwrite', (s) => {
+  const out = s.get('signed-out');
+  out.onsuccess = () => { if (!out.result) s.put(value, 'notes'); };
+});
+
+// ---- deletes that are not confirmed yet
+
+/** The name of the lock that keeps deletes and uploads apart. */
+export const DELETES = 'likho-deletes';
+export const deleteKey = (note: string) => `delete:${note}`;
+export const cancelDelete = (note: string) => tx('cache', 'readwrite', (s) => s.delete(deleteKey(note)));

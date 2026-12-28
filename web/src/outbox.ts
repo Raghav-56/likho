@@ -1,6 +1,6 @@
 // Audio that is on this phone and not yet confirmed by the server.
 // An item leaves only after the server has returned a note id for it, or the person removes it.
-import { tx } from './db';
+import { cancelDelete, DELETES, purge, tx } from './db';
 import type { Choices, Note, UploadResult } from './types';
 
 export interface OutboxItem {
@@ -23,7 +23,8 @@ export type OutboxMessage =
   | { kind: 'changed' }
   | { kind: 'progress'; id: string; done: number }
   | { kind: 'sent'; item: Receipt }
-  | { kind: 'signed-out' };
+  | { kind: 'signed-out' }
+  | { kind: 'signed-in' };
 
 export interface Receipt { id: string; name: string; note: Note; duplicate: boolean; choices: Choices }
 
@@ -101,6 +102,8 @@ async function sendOne(item: OutboxItem, send: Send, tell: (m: OutboxMessage) =>
   if (reply.status === 429 || reply.status >= 500) return 'offline';
   const result = (reply.body as { items?: UploadResult[] } | null)?.items?.[0];
   if (reply.status < 300 && result?.note?.id) {
+    // Sending the same audio again means that the person wants it, so a delete still waiting is dropped.
+    if (result.duplicate) await cancelDelete(result.note.id);
     await removeItem(item.id);
     tell({
       kind: 'sent',
@@ -136,12 +139,12 @@ export function flush(send: Send, tell: (m: OutboxMessage) => void, wait = false
         picking = picking.then(next);
         const item = await picking;
         if (!item) return;
-        const result = await sendOne(item, send, tell);
+        const result = await navigator.locks.request(DELETES, { mode: 'shared' }, () => sendOne(item, send, tell));
         if (result !== 'done') outcome = result;
       }
     };
     await Promise.all([lane(), lane()]);
-    if ((outcome as Outcome) === 'signed-out') tell({ kind: 'signed-out' });
+    if ((outcome as Outcome) === 'signed-out') { await purge(); tell({ kind: 'signed-out' }); }
     return outcome;
   });
 }
