@@ -1,0 +1,63 @@
+flight फ्लाइट फ़्लाइट फ्लाईट
+delay डिले डिलै
+next नेक्स्ट नेक्सट
+seat सीट
+book बुक
+airport एयरपोर्ट एअरपोर्ट
+destination डेस्टिनेशन डेस्टिनैशन
+online ऑनलाइन आनलाइन
+banking बैंकिंग बैन्किंग
+password पासवर्ड
+reset रीसेट रिसेट
+account अकाउंट अकाउन्ट एकाउंट
+lock लॉक लाक
+bill बिल
+pay पे
+please प्लीज प्लीज़ प्लीज़
+guide गाइड गाईड
+order ऑर्डर आर्डर
+tracking ट्रैकिंग ट्रेकिंग
+update अपडेट
+click क्लिक
+tutorial ट्यूटोरियल ट्युटोरियल
+file फाइल फ़ाइल फाईल
+box बॉक्स बाक्स
+text टेक्स्ट टेक्सट
+master मास्टर
+enter एंटर एन्टर
+now नाउ
+field फील्ड फ़ील्ड
+variable वेरिएबल वैरिएबल
+spoken स्पोकन
+undo अनडू अन्डू
+edit एडिट
+slide स्लाइड स्लाईड
+settings सेटिंग्स
+slides स्लाइड्स स्लाईड्स
+template टेम्पलेट टेंपलेट टेम्प्लेट टेंप्लेट
+program प्रोग्राम
+autocorrect ऑटोकरेक्ट
+dialog डायलॉग डायलाग
+type टाइप टाईप
+menu मेन्यू मेनू
+pdf पीडीएफ पीडीएफ़
+screen स्क्रीन
+mouse माउस माऊस
+button बटन
+search सर्च
+icon आइकन आइकॉन
+software सॉफ्टवेयर सॉफ़्टवेयर
+computer कंप्यूटर कम्प्यूटर
+document डॉक्यूमेंट डाक्यूमेंट
+terminal टर्मिनल
+desktop डेस्कटॉप
+format फॉर्मेट फॉरमेट
+formatting फॉर्मेटिंग फॉरमेटिंग
+tab टैब
+toolbar टूलबार
+save सेव
+editor एडिटर
+zoom जूम ज़ूम
+ctrl कंट्रोल कन्ट्रोल control
+alt एल्ट ऑल्ट
+office ऑफिस ऑफ़िस

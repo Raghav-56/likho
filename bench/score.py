@@ -31,7 +31,18 @@ def romanizer():
 
 
 @cache
+def spellings():
+    aliases = {}
+    for line in Path(__file__).with_name('spellings.txt').read_text().splitlines():
+        key, *variants = line.split()
+        for variant in variants:
+            aliases[normalize(variant)] = key
+    return aliases
+
+
+@cache
 def latin(word):
+    word = spellings().get(word, word)
     if not word.isascii():
         word = normalize(romanizer().romanize_string(word, lcode='hin'))
     word = re.sub(r'([a-z])\1+', r'\1', word)

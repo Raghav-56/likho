@@ -16,6 +16,11 @@ class TestNormalization(unittest.TestCase):
         self.assertEqual(roman('हिंदी में click करें'), roman('Hindi mein click karen'))
         self.assertNotEqual(roman('किताब'), roman('कबाब'))
 
+    def test_borrowed_words(self):
+        self.assertEqual(roman('ऑनलाइन बैंकिंग पासवर्ड'), roman('online banking password'))
+        self.assertEqual(roman('स्क्रीन पर क्लिक करें'), roman('screen पर click करें'))
+        self.assertNotEqual(roman('पासवर्ड'), roman('watchword'))
+
     def test_edit_units(self):
         self.assertEqual(edits('आम है', 'आम'), [1, 2, 2, 4])
         self.assertEqual(edits('', 'noise word'), [2, 0, 9, 0])

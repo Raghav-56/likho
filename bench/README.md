@@ -15,6 +15,7 @@ We sorted each device by error on conversational speech or whole support recordi
 | Model | Device | Clean WER / CER | Phone WER [95% CI] | Phone CER | Conversation WER | Phone RTF | Joined WER | Tail edits |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | parakeet | ARM | 14.2 / 5.8 | 17.1 [12.2, 22.1] | 8.6 | 6.6 [4.8, 8.7] | 0.069 | 22.0 | 3 |
+| base.en | ARM | 30.8 / 16.6 | 39.3 [31.2, 47.9] | 23.1 | 8.4 [5.8, 11.0] | 0.205 | 44.1 | 9 |
 | tiny.en | ARM | 41.2 / 22.5 | 50.2 [40.4, 60.7] | 31.2 | 9.8 [7.2, 12.8] | 0.100 | 51.6 | 8 |
 | nemotron | ARM | 20.6 / 10.6 | 30.6 [24.4, 36.5] | 17.2 | 10.9 [8.9, 13.2] | 0.194 | 28.0 | 6 |
 
@@ -31,13 +32,14 @@ Except for the original-script column, this table uses the shared Roman spelling
 
 | Model | Device | Phone WER / CER, original scripts | Clean WER / CER | Phone WER [95% CI] | Phone CER | Whole notes, Roman WER | Phone RTF | Joined WER | Tail edits |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| nemotron | ARM | 65.9 / 66.8 | 61.8 / 44.2 | 63.8 [53.3, 74.1] | 44.3 | 36.3 [30.3, 42.5] | 0.209 | 67.2 | 5 |
-| hi-tiny | ARM | 105.4 / 104.7 | 110.5 / 88.9 | 104.1 [77.2, 136.9] | 83.7 | 37.8 [32.1, 44.0] | 0.198 | 108.4 | 11 |
+| nemotron | ARM | 65.9 / 66.8 | 51.8 / 39.0 | 54.1 [43.4, 65.3] | 39.3 | 9.4 [5.2, 14.7] | 0.209 | 56.5 | 4 |
+| hi-tiny | ARM | 105.4 / 104.7 | 104.1 / 84.0 | 99.1 [72.4, 132.3] | 80.1 | 20.2 [14.5, 26.3] | 0.198 | 102.3 | 11 |
 
 ### CPU cost and controls
 
 | Model | Load, s | Peak RSS, MiB | Joined English RTF | Hindi RTF | Hinglish RTF | Control words |
 | --- | --- | --- | --- | --- | --- | --- |
+| base.en | 0.70 | 429 | 0.051 | n/a | n/a | 0 |
 | hi-tiny | 0.26 | 358 | n/a | 0.119 | 0.155 | 0 |
 | nemotron | 4.39 | 1379 | 0.144 | 0.181 | 0.180 | 0 |
 | parakeet | 8.42 | 1587 | 0.069 | n/a | n/a | 0 |
@@ -65,7 +67,7 @@ The phone copies add white noise at 20 dB signal-to-noise ratio, then use FFmpeg
 
 [score.py](score.py) applies Unicode NFKC and case folding. It removes apostrophes and format characters, maps decimal digits to ASCII, keeps letters, numbers and combining marks, and turns other characters into spaces. It collapses whitespace. It leaves spoken numbers and digit strings distinct. We divide the sum of Levenshtein edits by total reference words for WER and by non-space reference code points for CER. Insertions can push either rate above 100%.
 
-For mixed speech we also romanise both sides with uroman in Hindi mode. We collapse repeated Latin letters, map "mein" to "men" and fold a post-vowel "m" to "n" at the end or before d, t, k or g. The rules accept some common spelling variants and merge some distinct words. English loanwords such as "screen" and "स्क्रीन" can still differ. [Voice Arena's scorer](https://pypi.org/project/voi-oiwer/) compares each Hindi conversation to its supplied spelling alternatives, including Roman spellings. We keep that score separate.
+For mixed speech we map common loanwords to the same Latin spelling on both sides, then romanise other words with uroman in Hindi mode. The [spelling list](spellings.txt) covers English words in the support prompts and common tutorial vocabulary. We wrote it after seeing mismatches such as "ऑनलाइन बैंकिंग पासवर्ड" versus "online banking password". It changes scoring only. Original-script scores and Voice Arena's independent scoring stay separate. We collapse repeated Latin letters, map "mein" to "men" and fold a post-vowel "m" to "n" at the end or before d, t, k or g. The rules accept some common spelling variants and merge some distinct words. Unlisted loanwords can still differ. [Voice Arena's scorer](https://pypi.org/project/voi-oiwer/) compares each Hindi conversation to its supplied spelling alternatives, including Roman spellings. We keep that score separate.
 
 Each 95% interval uses the 2.5th and 97.5th percentiles of 2,000 clip resamples with replacement. Models use the same resampling indices. The intervals describe these clips. They do not cover a new speaker population, repeated prompts, alignment errors, training overlap or the uncertainty of a single joined note. Collabora lists FLEURS as training material without identifying the split.
 
