@@ -59,7 +59,8 @@ def summarize(values):
         rates = 100 * boots[:, i] / boots[:, i + 1]
         return [round(float(n), 2) for n in (100 * totals[i] / totals[i + 1],
                                              *np.quantile(rates, [.025, .975]))]
-    return dict(n=len(values), wer=interval(0), cer=interval(2),
+    return dict(**({'oiwer': interval(10)} if len(totals) == 12 else {}),
+                n=len(values), wer=interval(0), cer=interval(2),
                 roman_wer=interval(4), roman_cer=interval(6),
                 rtf=round(float(totals[8] / totals[9]), 4))
 
@@ -80,6 +81,10 @@ def score(rows, run):
                 continue
             ref = normalize(row['text'])
             values = edits(ref, hyp) + edits(roman(ref), roman(hyp)) + [pred['elapsed'], row['seconds']]
+            if row['kind'] == 'monsoon':
+                from voi_oiwer import oiwer
+                alignment = oiwer(pred['text'], row['lattice'], 'hindi')
+                values.extend([sum(alignment[4]), alignment[5]])
             if row['kind'] == 'joined':
                 a, b = roman(ref).split()[-12:], roman(hyp).split()[-12:]
                 subsets['joined'] = dict(wer=round(100 * values[0] / values[1], 2),
@@ -100,13 +105,24 @@ if __name__ == '__main__':
     parser.add_argument('files', type=Path, nargs='+')
     args = parser.parse_args()
     rows = json.loads((args.root / 'manifest.json').read_text())
-    results = {}
+    merged = {}
     for path in args.files:
         contents = json.loads(path.read_text())
         runs = {path.stem: contents} if 'rows' in contents else contents
         for key, run in runs.items():
-            expected = sum(r['group'] in run['model']['groups'] + ['none'] for r in rows)
-            if len(run['rows']) != expected:
-                raise ValueError(f'{key} incomplete: expected {expected} items')
-            results[key] = score(rows, run)
+            if key in merged:
+                previous = merged[key]
+                if previous['model'] != run['model'] or previous['rows'].keys() & run['rows'].keys():
+                    raise ValueError(f'{key}: inconsistent model or overlapping clips')
+                previous['rows'].update(run['rows'])
+                previous['peak_mib'] = max(run['peak_mib'], previous['peak_mib'])
+            else:
+                merged[key] = run
+    results = {}
+    for key, run in merged.items():
+        groups = run['model']['groups'] + ['none']
+        required = {r['name'] for r in rows if r['group'] in groups}
+        if set(run['rows']) != required:
+            raise ValueError(f'{key} incomplete: {len(run["rows"])} of {len(required)} items')
+        results[key] = score(rows, run)
     print(json.dumps(results, ensure_ascii=False, indent=2))
