@@ -189,39 +189,69 @@ class Store:
             ).fetchone()
             if existing:
                 return existing["id"]
-            run_id = self._respell(db, note_id, choices) or self._new_run(db, note_id, choices, time.time())
+            same = db.execute(
+                """SELECT * FROM runs WHERE note_id=? AND preview_for IS NULL AND status='done'
+                   AND engine=? AND language=? AND quality=? AND translate=? ORDER BY rowid DESC LIMIT 1""",
+                (note_id, choices.engine, choices.language, choices.quality, choices.translate),
+            ).fetchone()
+            # Only the Script changed, so there is nothing to recognise again.
+            run_id = self._respell(db, same, choices.script) if same and same["script"] != choices.script else None
+            run_id = run_id or self._new_run(db, note_id, choices, time.time())
             self.changed(db, note_id)
             return run_id
 
-    def _respell(self, db: sqlite3.Connection, note_id: str, choices: Choices) -> str | None:
-        """Only the Script changed, so write the saved recognition again instead of repeating it."""
+    @staticmethod
+    def _respelled(db: sqlite3.Connection, run: sqlite3.Row, script: str) -> dict | None:
+        """Write a finished Run's saved recognition in another Script."""
         from .audio import Window, summarize
         from .recognition import Result
 
-        source = db.execute(
-            """SELECT * FROM runs WHERE note_id=? AND preview_for IS NULL AND status='done'
-               AND engine=? AND language=? AND quality=? AND translate=? AND fallback_reason IS NULL
-               ORDER BY rowid DESC LIMIT 1""",
-            (note_id, choices.engine, choices.language, choices.quality, choices.translate),
-        ).fetchone()
-        if not source or source["script"] == choices.script or not source["chunk_plan"]:
+        windows = [Window(**window) for window in json.loads(run["chunk_plan"] or "[]")]
+        saved = db.execute("SELECT chunk_index, result FROM chunks WHERE run_id=?", (run["id"],)).fetchall()
+        if not windows or len(saved) != len(windows):
             return None
-        windows = [Window(**window) for window in json.loads(source["chunk_plan"])]
-        saved = db.execute("SELECT chunk_index, result FROM chunks WHERE run_id=?", (source["id"],)).fetchall()
         results = {row["chunk_index"]: Result.unpack(json.loads(row["result"])) for row in saved}
-        if len(results) != len(windows):
+        return summarize(windows, results, script, bool(run["translate"])) | {"script": script}
+
+    def _respell(self, db: sqlite3.Connection, run: sqlite3.Row, script: str) -> str | None:
+        """Change the Script in place. A hand edit stays as it is, so then the new Script gets its own Transcript."""
+        values = self._respelled(db, run, script)
+        if values is None:
             return None
+        if run["edited_text"] is None:
+            db.execute(f"UPDATE runs SET {','.join(f'{key}=?' for key in values)} WHERE id=?",
+                       (*values.values(), run["id"]))
+            return run["id"]
         now = time.time()
-        copy = dict(source) | summarize(windows, results, choices.script, choices.translate) | {
-            "id": uuid4().hex, "script": choices.script, "edited_text": None, "urgency": choices.urgency,
-            "created_at": now, "started_at": now, "finished_at": now, "elapsed_seconds": 0, "due_at": now,
+        copy = dict(run) | values | {
+            "id": uuid4().hex, "edited_text": None, "created_at": now, "started_at": now, "finished_at": now,
+            "elapsed_seconds": 0, "due_at": now,
         }
         db.execute(f"INSERT INTO runs({','.join(copy)}) VALUES ({','.join('?' * len(copy))})", (*copy.values(),))
         db.execute(
             "INSERT INTO chunks(run_id,chunk_index,result) SELECT ?,chunk_index,result FROM chunks WHERE run_id=?",
-            (copy["id"], source["id"]),
+            (copy["id"], run["id"]),
         )
         return copy["id"]
+
+    def change_script(self, note_id: str, run_id: str, script: str) -> bool | None:
+        """Apply to the Run, and to the Best Run and Preview that belong together."""
+        with self.connection(write=True) as db:
+            chosen = db.execute("SELECT * FROM runs WHERE note_id=? AND id=?", (note_id, run_id)).fetchone()
+            if not chosen:
+                return None
+            best = chosen["preview_for"] or run_id
+            family = db.execute("SELECT * FROM runs WHERE id=? OR preview_for=?", (best, best)).fetchall()
+            changed = False
+            for run in family:
+                if run["status"] not in TERMINAL:
+                    db.execute("UPDATE runs SET script=? WHERE id=?", (script, run["id"]))
+                    changed = True
+                elif run["status"] == "done" and (run["id"] == run_id or run["edited_text"] is None):
+                    changed = bool(self._respell(db, run, script)) or changed
+            if changed:
+                self.changed(db, note_id)
+        return changed
 
     def edit(self, note_id: str, run_id: str, text: str | None) -> bool:
         with self.connection(write=True) as db:
@@ -247,7 +277,7 @@ class Store:
         runs = db.execute(
             """SELECT r.*, COALESCE(parent.rowid, r.rowid) AS run_order
                FROM runs AS r LEFT JOIN runs AS parent ON parent.id=r.preview_for
-               WHERE r.note_id=? ORDER BY run_order DESC, r.preview_for IS NOT NULL""",
+               WHERE r.note_id=? ORDER BY run_order DESC, r.preview_for IS NOT NULL, r.rowid DESC""",
             (row["id"],),
         ).fetchall()
         primary = runs[0]
@@ -582,14 +612,25 @@ class Store:
             })
             db.execute("UPDATE notes SET duration_seconds=? WHERE id=?", (duration, job["note_id"]))
 
-    def save_chunk(self, job: dict, index: int, payload: dict, **summary) -> None:
+    def script(self, job: dict) -> str:
+        with self.connection() as db:
+            row = db.execute("SELECT script FROM runs WHERE id=?", (job["id"],)).fetchone()
+        if not row:
+            raise LeaseLost
+        return row["script"]
+
+    def save_chunk(self, job: dict, index: int, payload: dict, script: str, **summary) -> bool:
+        """Return False, saving nothing, if the person chose another Script while this was written."""
         with self.connection(write=True) as db:
+            if not db.execute("SELECT 1 FROM runs WHERE id=? AND script=?", (job["id"], script)).fetchone():
+                return False
             self._update_claim(db, job, summary)
             db.execute(
                 """INSERT INTO chunks(run_id,chunk_index,result) VALUES(?,?,?)
                    ON CONFLICT(run_id,chunk_index) DO UPDATE SET result=excluded.result""",
                 (job["id"], index, json.dumps(payload, ensure_ascii=False)),
             )
+        return True
 
     def yield_claim(self, job: dict, *, gpu: bool = False) -> None:
         self.progress(

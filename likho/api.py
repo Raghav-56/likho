@@ -13,13 +13,13 @@ from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, model_validator
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers, UploadFile
 from starlette.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
 
 from .auth import SESSION_COOKIE, SESSION_SECONDS, RateLimited, Sessions, same_origin
-from .config import ChoicesPatch, Config, RunRequest, Urgency
+from .config import ChoicesPatch, Config, RunRequest, Script, Urgency
 from .push import Endpoint, Push, Subscription
 from .store import TERMINAL, Store, UploadError, validate_choices
 
@@ -37,8 +37,15 @@ class SignIn(BaseModel):
     password: Annotated[str, Field(max_length=1024)]
 
 
-class UrgencyChange(BaseModel):
-    urgency: Urgency
+class RunChange(BaseModel):
+    urgency: Urgency | None = None
+    script: Script | None = None
+
+    @model_validator(mode="after")
+    def one_change(self):
+        if (self.urgency is None) == (self.script is None):
+            raise ValueError("Send either urgency or script.")
+        return self
 
 
 def cue_time(seconds: float, separator: str) -> str:
@@ -244,12 +251,15 @@ def create_app(config: Config | None = None) -> FastAPI:
         return get_note(note_id)
 
     @app.patch("/api/notes/{note_id}/runs/{run_id}")
-    def change_urgency(note_id: str, run_id: str, request: UrgencyChange):
-        changed = store.change_urgency(note_id, run_id, request.urgency)
+    def change_run(note_id: str, run_id: str, request: RunChange):
+        if request.script:
+            changed = store.change_script(note_id, run_id, request.script)
+        else:
+            changed = store.change_urgency(note_id, run_id, request.urgency)
         if changed is None:
             raise HTTPException(404, "Run not found.")
         if not changed:
-            raise HTTPException(409, "The Run has finished.")
+            raise HTTPException(409, "This Run can no longer be changed.")
         return get_note(note_id)
 
     @app.post("/api/notes/{note_id}/runs/{run_id}/cancel")

@@ -96,12 +96,13 @@ Status values are `queued`, `preparing`, `transcribing`, `waiting_for_gpu`, `don
 | `POST /api/notes/{id}/rerun` | Takes the choices as a JSON object. Returns the full Note with the new run at HTTP 202. An identical active run is returned once. |
 | `PATCH /api/notes/{id}/transcripts/{transcript_id}` | Takes `{"text":"…"}` to save an edit or `{"text":null}` to clear it. Returns the full Note. |
 | `PATCH /api/notes/{id}/runs/{transcript_id}` | Takes `{"urgency":"now"}` for an unfinished run. Resets `due_at` from the moment of the change. 409 if the run has finished. Returns the full Note. |
+| `PATCH /api/notes/{id}/runs/{transcript_id}` | Takes `{"script":"roman"}`, `devanagari` or `auto`, at any time. A finished transcript is spelled again at once, under the same ID. If it has a hand edit, the edit stays and the new script gets its own transcript. A Best run and its preview change together. 409 for a failed or cancelled run. Returns the full Note. |
 | `POST /api/notes/{id}/runs/{transcript_id}/cancel` | Cancels an unfinished run and its preview. Other transcripts stay. Returns the full Note. |
 | `DELETE /api/notes/{id}` | Returns 204. Active work loses its claim. |
 | `GET /api/notes/{id}/audio` | Original bytes with HTTP range support. The browser's codec support determines whether it can play the original. |
 | `GET /api/notes/{id}/export/{format}?transcript_id=…` | Attachment. Formats are `txt`, `srt`, `vtt`, and `json`. Omit the ID for the shown transcript. Returns 409 if neither a completed transcript nor usable partial text is available. |
 
-A rerun that changes only `script` is finished when the response arrives. It spells the saved recognition again, as a new transcript without the old hand edit.
+A rerun that changes only `script` is finished when the response arrives. It has the same effect as the `script` change above.
 
 Text export prefers the hand edit. Captions keep the engine's timed text because a hand edit does not provide new timing. JSON includes both and the transcript's provenance.
 

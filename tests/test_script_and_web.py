@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -128,4 +130,56 @@ def test_unset_language_is_decided_from_the_opening(config, tmp_path, heard, exp
 
     worker.detector.transcribe = broken
     assert worker._language(audio, {"id": "x", "language": "auto"}) == "auto"
+    worker.close()
+
+
+def test_switching_letters_covers_the_preview_and_the_best_run_still_to_come(config):
+    store = Store(replace(config, kaggle_batch_seconds=0))
+    worker = Worker(store)
+    note_id, _, best = upload(store, sample(30), engine="fake", language="hinglish", quality="best", urgency="now")
+    assert worker.tick(gpu=False)
+    preview = store.note(note_id)["shown_transcript_id"]
+    assert store.change_script(note_id, preview, "roman")
+    note = store.note(note_id)
+    assert note["shown_transcript_id"] == preview and "parikshan" in note["transcripts"][1]["text"]
+    assert worker.tick(gpu=True)
+    note = store.note(note_id)
+    assert note["shown_transcript_id"] == best and "parikshan" in note["transcripts"][0]["text"]
+    assert len(note["transcripts"]) == 2
+    assert store.change_script(note_id, best, "devanagari")
+    assert all("परीक्षण" in run["text"] for run in store.note(note_id)["transcripts"])
+    worker.close()
+
+
+def test_switching_letters_during_a_run_is_not_lost(config):
+    store = Store(config)
+    worker = Worker(store)
+    note_id, _, run_id = upload(store, sample(60), engine="fake", language="hi", quality="quick")
+    save, switched = store.save_chunk, []
+
+    def switch_before_last_save(job, index, *args, **values):
+        if index == 2 and not switched:
+            switched.append(store.change_script(note_id, run_id, "roman"))
+        return save(job, index, *args, **values)
+
+    store.save_chunk = switch_before_last_save
+    assert worker.tick()
+    run = store.run(run_id)
+    assert switched == [True] and run["status"] == "done" and run["chunks_total"] == 3
+    assert run["script"] == "roman" and "परीक्षण" not in run["text"]
+    worker.close()
+
+
+def test_script_change_over_http(config):
+    store = Store(config)
+    worker = Worker(store)
+    note_id, _, run_id = upload(store, sample(), engine="fake", language="hi", quality="quick")
+    assert worker.tick()
+    with TestClient(create_app(config), headers={"Authorization": f"Bearer {config.token()}"}) as client:
+        path = f"/api/notes/{note_id}/runs/{run_id}"
+        [run] = client.patch(path, json={"script": "roman"}).json()["transcripts"]
+        assert run["id"] == run_id and run["status"] == "done" and run["script"] == "roman"
+        assert client.patch(path, json={"urgency": "now"}).status_code == 409
+        assert client.patch(path, json={}).status_code == 422
+        assert client.patch(f"/api/notes/{note_id}/runs/none", json={"script": "roman"}).status_code == 404
     worker.close()

@@ -183,10 +183,13 @@ class Worker:
                    index: int, result: Result, *, gpu: bool = False) -> None:
         if reason := invalid_output(result):
             raise EngineError(reason, retry=False)
-        summary = summarize(windows, results | {index: result}, job["script"], job["translate"])
-        if gpu:
-            summary["status"] = "transcribing"
-        self.store.save_chunk(job, index, result.pack(), **summary)
+        while True:
+            script = self.store.script(job)
+            summary = summarize(windows, results | {index: result}, script, job["translate"])
+            if gpu:
+                summary["status"] = "transcribing"
+            if self.store.save_chunk(job, index, result.pack(), script, **summary):
+                break
         results[index] = result
 
     def complete(self, job: dict, results: dict[int, Result]) -> None:
