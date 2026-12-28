@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -eu
+set -euo pipefail
 : "${DATA:?Set DATA to the benchmark data directory}"
 : "${KC:?Set KC to the kaggle-compute checkout}"
 : "${NOTEBOOK:?Set NOTEBOOK to a private benchmark notebook you own}"
@@ -16,6 +16,7 @@ if [[ -n "${RESUME_FILE:-}" ]]; then
     args+=(--upload "$RESUME_FILE" previous.json)
 fi
 cd "$KC"
+start=$(python3 -c "import time; print(time.monotonic())")
 uv run --frozen kaggle-compute --notebook "$NOTEBOOK" --label "$LABEL" --internet \
     --start-timeout 420 --run-timeout 4200 "${args[@]}" --env "JOBS=$JOBS" \
-    --checkpoint progress.json "$target" --checkpoint-interval 30 "$here/gpu.py"
+    --checkpoint progress.json "$target" --checkpoint-interval 30 "$here/gpu.py" | python3 -u "$here/timing.py" "$target.timing" "$start"
