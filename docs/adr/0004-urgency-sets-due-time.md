@@ -4,7 +4,7 @@ Status: Accepted on 2026-12-28. Asked for by the owner: upload, say how urgent i
 
 Every Run carries an Urgency (`now`, `hour`, `day`) and a Quality, chosen independently. Urgency becomes one stored value, `due_at` (5 minutes, 1 hour or 24 hours after the request), and all ordering uses that value: the queue takes the Run with the earliest due time first. A Kaggle session starts when a waiting Run would miss its due time by waiting longer, or when the waiting audio fills a session. It then takes along every other waiting Run that fits. So a `now` note starts a session at once, and `day` notes share one and save GPU hours.
 
-A `now` Run can interrupt a less urgent local Run between two chunks. Finished chunks are already saved, so the interrupted Run loses only its audio decode.
+A waiting Run with an earlier due time interrupts the local Run in progress between two chunks. Finished chunks are already saved, so the interrupted Run loses only its audio decode and perhaps a model load. This applies to every Urgency, not only `now`: a three-hour recording takes over half an hour on this CPU, long enough to make an `hour` note late behind a `day` one. Two Runs cannot keep interrupting each other, because their due times do not change while they wait.
 
 ## Considered options
 
