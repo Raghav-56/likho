@@ -24,7 +24,7 @@ def test_kaggle_batches_and_resumes_by_run_id(tmp_path):
     class FakeRunner:
         batches = []
 
-        def run(self, work, batch_id, update, stopping):
+        def run(self, work, batch_id, update, stopping, *, wanted, settle):
             manifest = json.loads((work / "likho-manifest.json").read_text())
             items = manifest["tasks"]
             self.batches.append(items)
@@ -41,7 +41,7 @@ def test_kaggle_batches_and_resumes_by_run_id(tmp_path):
                 results[key] = Result("en", words=[Cue(0.2, 0.5, message)]).pack()
             update({"batch_id": "another-batch", "results": results})
             update({"batch_id": batch_id, "results": results})
-            return 20
+            settle(20)
 
     runner = FakeRunner()
     worker = Worker(store, kaggle_runner=runner)
@@ -70,7 +70,7 @@ def test_kaggle_failure_keeps_quick_preview_and_uses_local_better(tmp_path, monk
     note_id, _, run_id = upload(store, sample(), quality="best")
 
     class FailedRunner:
-        def run(self, *args):
+        def run(self, *args, **options):
             raise EngineError("Kaggle would not start the session.", retry=False)
 
     worker = Worker(store, kaggle_runner=FailedRunner())
@@ -99,7 +99,7 @@ def test_kaggle_cap_skips_runner_before_upload(tmp_path):
     _, _, run_id = upload(store, sample(), quality="best", preview=False)
 
     class NoSession:
-        def run(self, *args):
+        def run(self, *args, **options):
             raise AssertionError("Daily cap must prevent the runner from starting")
 
     worker = Worker(store, kaggle_runner=NoSession())

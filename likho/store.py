@@ -14,11 +14,14 @@ from typing import BinaryIO
 from uuid import uuid4
 
 from .config import Choices, ChoicesPatch, Config, Defaults, RunRequest, Urgency, fsync_directory
-from .queueing import URGENCY_SECONDS, batch_start, gpu_lane, remaining
+from .queueing import URGENCY_SECONDS, SessionCount, batch_start, gpu_lane, remaining
 
 ACTIVE = ("queued", "preparing", "transcribing", "waiting_for_gpu")
 SUMMARY_CHARACTERS = 300
 TERMINAL = ("done", "failed", "cancelled")
+# What an attempt leaves for the reader. A Fallback starts over, so these are kept until it does better.
+ATTEMPT = ("text", "segments", "translation", "detected_language", "output_script", "actual_engine", "model_id",
+           "model_revision", "chunks_done", "chunks_total")
 
 
 class UploadError(Exception):
@@ -66,6 +69,11 @@ class Store:
                 db.execute("ALTER TABLE runs ADD COLUMN due_at REAL NOT NULL DEFAULT 0")
                 db.execute("UPDATE runs SET due_at=created_at+3600")
                 db.execute("UPDATE runs SET status='waiting_for_gpu' WHERE route_engine='kaggle' AND status='queued'")
+            if "earlier" not in fields:
+                db.execute("ALTER TABLE runs ADD COLUMN earlier TEXT")
+            if "session_hash" not in {row["name"] for row in db.execute("PRAGMA table_info(push_subscriptions)")}:
+                db.execute("ALTER TABLE push_subscriptions ADD COLUMN session_hash TEXT "
+                           "REFERENCES sessions(token_hash) ON DELETE CASCADE")
             db.execute("CREATE INDEX IF NOT EXISTS runs_due ON runs(status, due_at, ready_at)")
 
     @contextmanager
@@ -195,7 +203,7 @@ class Store:
                 (note_id, choices.engine, choices.language, choices.quality, choices.translate),
             ).fetchone()
             # Only the Script changed, so there is nothing to recognise again.
-            run_id = self._respell(db, same, choices.script) if same and same["script"] != choices.script else None
+            run_id = self._write_family(db, same, choices.script) if same and same["script"] != choices.script else None
             run_id = run_id or self._new_run(db, note_id, choices, time.time())
             self.changed(db, note_id)
             return run_id
@@ -234,21 +242,36 @@ class Store:
         )
         return copy["id"]
 
+    def _write_family(self, db: sqlite3.Connection, chosen: sqlite3.Row, script: str) -> str | None:
+        """Change a Run, and the Best Run and Preview that belong together. Return the chosen Run's Transcript."""
+        if chosen["status"] in ("failed", "cancelled"):
+            return None
+        best = chosen["preview_for"] or chosen["id"]
+        family = db.execute("SELECT * FROM runs WHERE id=? OR preview_for=? ORDER BY id=? DESC",
+                            (best, best, chosen["id"])).fetchall()
+        result = None
+        for run in family:
+            written = None
+            if run["status"] not in TERMINAL:
+                # When every chunk is saved, nothing later would write the text again.
+                values = self._respelled(db, run, script) or {"script": script}
+                db.execute(f"UPDATE runs SET {','.join(f'{key}=?' for key in values)} WHERE id=?",
+                           (*values.values(), run["id"]))
+                written = run["id"]
+            elif run["status"] == "done" and (run["id"] == chosen["id"] or run["edited_text"] is None):
+                written = self._respell(db, run, script)
+            if run["id"] == chosen["id"]:
+                if not written:
+                    return None
+                result = written
+        return result
+
     def change_script(self, note_id: str, run_id: str, script: str) -> bool | None:
-        """Apply to the Run, and to the Best Run and Preview that belong together."""
         with self.connection(write=True) as db:
             chosen = db.execute("SELECT * FROM runs WHERE note_id=? AND id=?", (note_id, run_id)).fetchone()
             if not chosen:
                 return None
-            best = chosen["preview_for"] or run_id
-            family = db.execute("SELECT * FROM runs WHERE id=? OR preview_for=?", (best, best)).fetchall()
-            changed = False
-            for run in family:
-                if run["status"] not in TERMINAL:
-                    db.execute("UPDATE runs SET script=? WHERE id=?", (script, run["id"]))
-                    changed = True
-                elif run["status"] == "done" and (run["id"] == run_id or run["edited_text"] is None):
-                    changed = bool(self._respell(db, run, script)) or changed
+            changed = self._write_family(db, chosen, script) is not None
             if changed:
                 self.changed(db, note_id)
         return changed
@@ -266,11 +289,27 @@ class Store:
         with self.connection(write=True) as db:
             deleted = db.execute("DELETE FROM notes WHERE id=?", (note_id,)).rowcount
             if deleted:
+                db.execute("INSERT OR IGNORE INTO removals VALUES (?)", (note_id,))
                 self.changed(db, note_id, "deleted")
         if deleted:
-            self.original(note_id).unlink(missing_ok=True)
-            fsync_directory(self.originals)
+            self.remove_files()
         return bool(deleted)
+
+    def remove_files(self) -> None:
+        """Remove the audio of deleted Notes, including any that a crash left behind."""
+        with self.connection() as db:
+            pending = [row["note_id"] for row in db.execute("SELECT note_id FROM removals")]
+        for note_id in pending:
+            self.original(note_id).unlink(missing_ok=True)
+        fsync_directory(self.originals)
+        with self.connection(write=True) as db:
+            db.executemany("DELETE FROM removals WHERE note_id=?", [(note_id,) for note_id in pending])
+        for path in self.originals.glob(".incoming-*"):
+            try:
+                if path.stat().st_mtime < time.time() - 86400:
+                    path.unlink()
+            except FileNotFoundError:
+                pass
 
     def _note(self, db: sqlite3.Connection, row: sqlite3.Row, forecasts: dict) -> dict:
         note = dict(row)
@@ -383,6 +422,26 @@ class Store:
                     (now + self.config.lease_seconds, job["id"], job["lease_token"], now),
                 )
 
+    def held(self, jobs: list[dict]) -> set[str]:
+        """The Runs this worker may still work on. Cancelling or deleting ends a claim at once."""
+        with self.connection(snapshot=True) as db:
+            now = time.time()
+            return {job["id"] for job in jobs if db.execute(
+                "SELECT 1 FROM runs WHERE id=? AND lease_token=? AND lease_until>?", (job["id"], job["lease_token"], now)
+            ).fetchone()}
+
+    @staticmethod
+    def _covered(attempt: dict | sqlite3.Row) -> float:
+        return attempt["chunks_done"] / attempt["chunks_total"] if attempt["chunks_total"] else 0
+
+    def _best_attempt(self, db: sqlite3.Connection, run_id: str) -> dict:
+        row = db.execute("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
+        if not row:
+            return {}
+        current = {key: row[key] for key in ATTEMPT}
+        earlier = json.loads(row["earlier"]) if row["earlier"] else None
+        return earlier if earlier and self._covered(earlier) > self._covered(current) else current
+
     def _failure(self, job: dict, message: str, *, retry: bool, fallback: bool) -> dict:
         values = {"error": message, "lease_token": None, "lease_until": None}
         now = time.time()
@@ -418,7 +477,10 @@ class Store:
 
     def fail(self, job: dict, message: str, *, retry: bool = True, fallback: bool = True) -> None:
         with self.connection(write=True) as db:
-            self._update_claim(db, job, self._failure(job, message, retry=retry, fallback=fallback))
+            values = self._failure(job, message, retry=retry, fallback=fallback)
+            if values["status"] == "failed":
+                values |= self._best_attempt(db, job["id"])
+            self._update_claim(db, job, values)
 
     def claim(self, *, gpu: bool = False) -> list[dict]:
         with self.connection(write=True) as db:
@@ -427,6 +489,8 @@ class Store:
             for row in expired:
                 job = dict(row)
                 values = self._failure(job, "The worker stopped. Resuming saved chunks.", retry=True, fallback=True)
+                if values["status"] == "failed":
+                    values |= self._best_attempt(db, job["id"])
                 updates = ", ".join(f"{name}=?" for name in values)
                 db.execute(f"UPDATE runs SET {updates} WHERE id=?", (*values.values(), job["id"]))
                 self.changed(db, job["note_id"])
@@ -498,15 +562,15 @@ class Store:
         gpu_waiting = [row for row in gpu if not row["lease_token"]]
         gpu_start = batch_start(self.config, gpu_waiting[:self.config.kaggle_batch_size], now)
         local_clock = now
-        gpu_clock = now
-        if not gpu_active and gpu_start:
-            setup = self.config.kaggle_setup_seconds if gpu_waiting[0]["route_engine"] == "kaggle" else 0
-            gpu_clock = gpu_start + setup
+        gpu_clock = now if gpu_active else gpu_start or now
+        waiting = SessionCount(self.config)
         forecasts = {}
         for position, row in enumerate(local, 1):
             local_clock = max(local_clock, row["ready_at"]) + remaining(self.config, row)
             forecasts[row["id"]] = {"queue_position": position, "estimated_ready_at": timestamp(local_clock)}
         for position, row in enumerate(gpu, 1):
+            if not row["lease_token"]:
+                gpu_clock += waiting.add(row) * self.config.kaggle_setup_seconds
             gpu_clock = max(gpu_clock, row["ready_at"]) + remaining(self.config, row)
             forecasts[row["id"]] = {"queue_position": position, "estimated_ready_at": timestamp(gpu_clock)}
         used = db.execute(
@@ -557,6 +621,11 @@ class Store:
             if row["status"] in TERMINAL:
                 return False
             now = time.time()
+            for run in db.execute("SELECT id FROM runs WHERE (id=? OR preview_for=?) AND earlier IS NOT NULL "
+                                  "AND status NOT IN ('done','failed','cancelled')", (run_id, run_id)).fetchall():
+                values = self._best_attempt(db, run["id"])
+                db.execute(f"UPDATE runs SET {','.join(f'{key}=?' for key in values)} WHERE id=?",
+                           (*values.values(), run["id"]))
             db.execute(
                 """UPDATE runs SET status='cancelled', lease_token=NULL, lease_until=NULL, finished_at=?,
                    elapsed_seconds=?-started_at WHERE (id=? OR preview_for=?)
@@ -587,10 +656,11 @@ class Store:
             if (job["actual_engine"], job["model_id"], job["model_revision"], job["chunk_plan"]) != (
                 job["route_engine"], model_id, revision, plan_json
             ):
+                # The text already written stays readable until this attempt has some of its own.
+                best = self._best_attempt(db, job["id"])
                 db.execute("DELETE FROM chunks WHERE run_id=?", (job["id"],))
                 self._update_claim(db, job, {
-                    "chunks_done": 0, "text": "", "translation": None, "detected_language": None,
-                    "segments": "[]", "output_script": None,
+                    "chunks_done": 0, "earlier": json.dumps(best) if best.get("chunks_done") else None,
                 })
             self._update_claim(db, job, {
                 "status": status, "actual_engine": job["route_engine"], "model_id": model_id,
@@ -641,6 +711,6 @@ class Store:
     def finish(self, job: dict) -> None:
         now = time.time()
         self.progress(
-            job, status="done", error=None, finished_at=now, elapsed_seconds=now - job["started_at"],
+            job, status="done", error=None, earlier=None, finished_at=now, elapsed_seconds=now - job["started_at"],
             lease_token=None, lease_until=None,
         )

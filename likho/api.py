@@ -18,7 +18,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers, UploadFile
 from starlette.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
 
-from .auth import SESSION_COOKIE, SESSION_SECONDS, RateLimited, Sessions, same_origin
+from .auth import SESSION_COOKIE, SESSION_SECONDS, RateLimited, Sessions, same_origin, token_hash
 from .config import ChoicesPatch, Config, RunRequest, Script, Urgency
 from .push import Endpoint, Push, Subscription
 from .store import TERMINAL, Store, UploadError, validate_choices
@@ -108,6 +108,7 @@ class RequestLimits:
             response = JSONResponse({"detail": "The request exceeds the upload limit."}, status_code=413)
             return await response(scope, receive, send)
 
+        scope.setdefault("state", {})["session"] = cookie if signed_in else None
         size = 0
 
         async def limited_receive():
@@ -309,9 +310,10 @@ def create_app(config: Config | None = None) -> FastAPI:
         return {"key": notifications.public_key()}
 
     @app.post("/api/push/subscriptions", status_code=204)
-    def subscribe(subscription: Subscription):
+    def subscribe(request: Request, subscription: Subscription):
+        session = request.state.session
         try:
-            notifications.subscribe(subscription)
+            notifications.subscribe(subscription, token_hash(session) if session else None)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         return Response(status_code=204)
@@ -326,12 +328,15 @@ def create_app(config: Config | None = None) -> FastAPI:
         header = request.headers.get("last-event-id", "")
         last_id = int(header) if header.isdecimal() and len(header) < 19 else None
         latest, _ = await run_in_threadpool(store.events)
+        session = request.state.session
 
         async def stream() -> AsyncIterator[str]:
             cursor = latest if last_id is None else last_id
             yield ": connected\n\n"
             last_ping = time.monotonic()
             while not await request.is_disconnected():
+                if session and not await run_in_threadpool(sessions.valid, session):
+                    return
                 high, changes = await run_in_threadpool(store.events, cursor)
                 if cursor > high or (changes and changes[0]["id"] > cursor + 1):
                     cursor = high

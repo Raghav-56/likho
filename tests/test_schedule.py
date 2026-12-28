@@ -29,11 +29,11 @@ def test_local_run_finishes_while_gpu_lane_is_blocked(tmp_path):
     release = threading.Event()
 
     class HoldingRunner:
-        def run(self, work, batch_id, update, stopping):
+        def run(self, work, batch_id, update, stopping, *, wanted, settle):
             running.set()
             assert release.wait(5)
             update({"batch_id": batch_id, "results": {best + ".0": Result("en", [Cue(0, 1, "GPU")]).pack()}})
-            return 4
+            settle(4)
 
     worker = Worker(store, kaggle_runner=HoldingRunner())
     gpu = threading.Thread(target=run_lane, args=(worker, True))
@@ -88,12 +88,12 @@ def test_latest_safe_start_batches_waiting_runs_and_recovers_lane_error(tmp_path
     calls = []
 
     class Runner:
-        def run(self, work, batch_id, update, stopping):
+        def run(self, work, batch_id, update, stopping, *, wanted, settle):
             calls.append(batch_id)
             update({"batch_id": batch_id, "results": {
                 run + ".0": Result("en", [Cue(0, 1, "Ready")]).pack() for run in (first, later)
             }})
-            return 6
+            settle(6)
 
     worker = Worker(store, kaggle_runner=Runner())
     actual_tick = worker.tick

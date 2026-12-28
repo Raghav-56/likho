@@ -56,6 +56,7 @@ class Sessions:
             db.execute("INSERT INTO password_auth VALUES (1, ?) "
                        "ON CONFLICT(id) DO UPDATE SET password_hash=excluded.password_hash", (encoded,))
             db.execute("DELETE FROM sessions")
+            db.execute("DELETE FROM push_subscriptions")
             db.execute("DELETE FROM signin_attempts")
 
     def sign_in(self, password: str, source: str) -> str | None:
@@ -99,5 +100,6 @@ class Sessions:
         with self.store.connection(write=True) as db:
             if all_sessions:
                 db.execute("DELETE FROM sessions")
+                db.execute("DELETE FROM push_subscriptions")
             elif token:
                 db.execute("DELETE FROM sessions WHERE token_hash=?", (token_hash(token),))

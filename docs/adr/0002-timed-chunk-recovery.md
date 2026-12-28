@@ -15,3 +15,7 @@ Store one checkpoint per chunk. A new process can rebuild the same windows and s
 ## Tradeoffs
 
 An interruption during decode requires another decode. Recognizers can disagree on words near hard cuts. The time-based join keeps the raw ordering and avoids a blind text overlap rule that could remove intentional repetitions. Mechanical transliteration can differ from a speaker's preferred spelling.
+
+## Added on 2026-12-29: a Fallback does not erase text
+
+A Fallback uses another model, so it cannot continue from the saved chunks and starts over. Until it writes text of its own, the text from the earlier attempt stays readable. If the Fallback fails or is cancelled, the Transcript keeps whichever attempt covered more of the recording.

@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS runs (
     edited_text TEXT,
     translation TEXT,
     segments TEXT NOT NULL DEFAULT '[]',
+    earlier TEXT,
     error TEXT,
     fallback_reason TEXT,
     attempts INTEGER NOT NULL DEFAULT 0,
@@ -59,6 +60,10 @@ CREATE TABLE IF NOT EXISTS chunks (
     result TEXT NOT NULL,
     PRIMARY KEY (run_id, chunk_index)
 ) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS removals (
+    note_id TEXT PRIMARY KEY
+);
 
 CREATE TABLE IF NOT EXISTS changes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -112,7 +117,8 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
     endpoint TEXT PRIMARY KEY,
     p256dh TEXT NOT NULL,
     auth TEXT NOT NULL,
-    expires_at REAL
+    expires_at REAL,
+    session_hash TEXT REFERENCES sessions(token_hash) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS push_outbox (

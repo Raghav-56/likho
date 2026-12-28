@@ -4,13 +4,13 @@ import fcntl
 import json
 import logging
 import os
+import shutil
 import signal
 import subprocess
 import sys
 import tempfile
 import time
 import zipfile
-from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Event
@@ -19,11 +19,11 @@ from uuid import uuid4
 from .audio import Audio, Window
 from .config import Config, Model
 from .engines import Interrupted, wav_bytes
+from .queueing import GPU_SESSION_CHUNKS
 from .recognition import EngineError, Result, whisper_language
 from .store import LeaseLost
 
 LOG = logging.getLogger(__name__)
-MAX_TASKS = 96
 ARCHIVE_BYTES = 8 * 1024 * 1024
 CLEANUP_SECONDS = 165
 TRANSFER_SECONDS = 150
@@ -91,24 +91,20 @@ class KaggleBatch:
                 self._submit(work, prepared)
 
     def _stage(self, work: Path, prepared: dict[str, Prepared]) -> tuple[list[dict], dict]:
-        pending = deque(
-            (item, iter([i for i in range(len(item.windows)) if i not in item.results]))
-            for item in prepared.values()
-        )
+        # The Run that is due first gets all the room it needs, as everywhere else in the queue.
+        waiting = [(item, index) for item in sorted(prepared.values(), key=lambda item: item.job["due_at"])
+                   for index in range(len(item.windows)) if index not in item.results][:GPU_SESSION_CHUNKS]
         tasks, index_map = [], {}
         block = 0
-        archive = None
+        archive = current = None
         file_bytes = 0
         try:
-            while pending and len(tasks) < MAX_TASKS:
-                item, indices = pending.popleft()
-                index = next(indices, None)
-                if index is None:
-                    continue
-                pending.append((item, indices))
+            for item, index in waiting:
                 task_id = f"{item.job['id']}.{index}"
                 audio = wav_bytes(item.audio.read(item.windows[index]))
-                if not archive or file_bytes + len(audio) > ARCHIVE_BYTES:
+                # An archive holds one Run, so that Run's audio can be withdrawn before the upload.
+                if not archive or item is not current or file_bytes + len(audio) > ARCHIVE_BYTES:
+                    current = item
                     if archive:
                         archive.close()
                     block += 1
@@ -158,15 +154,29 @@ class KaggleBatch:
                 else:
                     finished.add(key)
 
+        def wanted() -> bool:
+            """Withdraw the audio of Runs that were cancelled or deleted. False when none are left."""
+            for run_id in prepared.keys() - self.store.held([item.job for item in prepared.values()]):
+                del prepared[run_id]
+                for name in {task["archive"] for task in tasks if task["id"].startswith(run_id + ".")}:
+                    empty = work / (name + ".empty")
+                    zipfile.ZipFile(empty, "w").close()
+                    empty.replace(work / name)
+            return bool(prepared)
+
+        def settle(seconds: float) -> None:
+            with self.store.connection(write=True) as db:
+                db.execute("UPDATE kaggle_usage SET seconds=? WHERE id=?", (seconds, batch_id))
+
         failure = None
+        tasks = []
         try:
+            if not wanted():
+                return
             tasks, index_map = self._stage(work, prepared)
             _write_json(work / "likho-manifest.json", {"batch_id": batch_id, "tasks": tasks})
             self._reserve(batch_id)
-            result = self.runner.run(work, batch_id, update, self.worker.stopping)
-            if result is not None:
-                with self.store.connection(write=True) as db:
-                    db.execute("UPDATE kaggle_usage SET seconds=? WHERE id=?", (result, batch_id))
+            self.runner.run(work, batch_id, update, self.worker.stopping, wanted=wanted, settle=settle)
         except (EngineError, Interrupted) as exc:
             failure = exc
         except Exception as exc:
@@ -174,9 +184,13 @@ class KaggleBatch:
             failure = EngineError("Could not prepare or read the Kaggle batch.")
 
         failures = {index_map[key][0].job["id"] for key in (index_map.keys() - finished) | remote_errors}
+        sent = {item.job["id"] for item, _ in index_map.values()}
         for item in prepared.values():
             with self.worker._handle_failure(item.job, gpu=True):
-                if item.job["id"] in rejected:
+                if sent and item.job["id"] not in sent:
+                    # The session was full, so its outcome says nothing about this Run.
+                    self.store.yield_claim(item.job, gpu=True)
+                elif item.job["id"] in rejected:
                     raise rejected[item.job["id"]]
                 if len(item.results) == len(item.windows):
                     self.worker.complete(item.job, item.results)
@@ -200,9 +214,14 @@ class ComputeRunner:
         self.state = config.directory / "kaggle"
         self.state.mkdir(mode=0o700, exist_ok=True)
 
-    def run(self, work: Path, batch_id: str, update, stopping: Event) -> float | None:
+    def run(self, work: Path, batch_id: str, update, stopping: Event, *, wanted, settle) -> None:
+        """Run one batch. `wanted` is asked throughout, and `settle` gets the GPU seconds once they are known."""
         if not (self.config.kaggle_project / ".venv/bin/kaggle-compute").is_file():
+            settle(0)
             raise EngineError("The kaggle-compute runner is missing. Check LIKHO_KAGGLE_PROJECT.", retry=False)
+        if not wanted():
+            settle(0)
+            return
         self._spec(work, batch_id)
         process = self._launch(work)
         last_stamp = None
@@ -220,7 +239,7 @@ class ComputeRunner:
 
         try:
             while process.poll() is None:
-                if stopping.wait(0.5):
+                if stopping.wait(0.5) or not wanted():
                     raise Interrupted
                 checkpoint()
             checkpoint()
@@ -232,9 +251,11 @@ class ComputeRunner:
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait()
+            outcome_path = work / "runner-result.json"
+            outcome = json.loads(outcome_path.read_text()) if outcome_path.exists() else {}
+            if outcome.get("seconds") is not None:
+                settle(outcome["seconds"])
 
-        outcome_path = work / "runner-result.json"
-        outcome = json.loads(outcome_path.read_text()) if outcome_path.exists() else {}
         cancellation = outcome.get("cancellation")
         if cancellation:
             LOG.info("Kaggle batch %s cancellation: %s", batch_id, cancellation)
@@ -242,7 +263,6 @@ class ComputeRunner:
             raise EngineError(message, retry=outcome.get("retry", True))
         if process.returncode:
             raise EngineError("The Kaggle runner stopped before finishing the batch.")
-        return outcome.get("seconds")
 
     def _spec(self, work: Path, batch_id: str | None) -> None:
         _write_json(work / "runner-spec.json", {
@@ -258,9 +278,20 @@ class ComputeRunner:
                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                 start_new_session=True)
 
-    def recover(self) -> None:
+    def clear_workspaces(self, scratch: Path) -> None:
+        """Remove audio that a killed worker left behind, unless its supervisor is still using it."""
+        with (self.state / "runner.lock").open("a") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return
+            for old in [*scratch.glob("gpu-*"), *self.state.glob("cleanup-*")]:
+                shutil.rmtree(old, ignore_errors=True)
+
+    def recover(self) -> bool:
+        """Cancel recorded sessions that are still open. Return whether none are left."""
         if not list((self.state / "kaggle-compute/sessions").glob("*.json")):
-            return
+            return True
         with tempfile.TemporaryDirectory(dir=self.state, prefix="cleanup-") as directory:
             work = Path(directory)
             self._spec(work, None)
@@ -271,8 +302,10 @@ class ComputeRunner:
                 process.terminate()
                 process.wait(timeout=10)
             outcome = work / "runner-result.json"
-            if outcome.is_file() and json.loads(outcome.read_text()).get("error"):
-                LOG.warning("Likho could not confirm recovery of its recorded Kaggle sessions.")
+            clean = outcome.is_file() and not json.loads(outcome.read_text()).get("error")
+            if not clean:
+                LOG.warning("A recorded Kaggle session may still be open. Likho will try to cancel it again.")
+            return clean
 
 
 def _bounded(command: list[str], work: Path, env: dict, timeout: int, stopping: Event) -> int:
@@ -335,7 +368,11 @@ def _supervise(work: Path) -> int:
                 _bounded([runner, "--cancel-session", session_file.stem], work, environment, 45, Event())
         return not any(session_files.glob("*.json"))
 
+    launched = False
+
     def report(**result) -> int:
+        if not launched:
+            result["seconds"] = 0
         _write_json(work / "runner-result.json", result)
         return int("error" in result)
 
@@ -374,6 +411,7 @@ def _supervise(work: Path) -> int:
             for archive in sorted(work.glob("likho-audio-*.zip")):
                 command.extend(("--upload", str(archive), archive.name))
             command.append(str(script))
+            launched = True
             try:
                 timeout = spec["start_timeout"] + spec["run_timeout"] + TRANSFER_SECONDS
                 code = _bounded(command, work, environment, timeout, stopping)

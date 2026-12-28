@@ -112,7 +112,7 @@ Text export prefers the hand edit. Captions keep the engine's timed text because
 | --- | --- |
 | `POST /api/session` | Takes `{"password":"…"}`. Returns 204 and sets the session cookie, 401 for a wrong password, or 429 with `Retry-After` after repeated failures. |
 | `GET /api/session` | Returns `{"signed_in": true}` or 401. |
-| `DELETE /api/session` | Signs this browser out. `?all=true` signs every browser out. |
+| `DELETE /api/session` | Signs this browser out, and ends its notifications and live updates. `?all=true` does this for every browser. |
 
 ## Queue
 

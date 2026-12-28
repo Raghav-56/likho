@@ -118,7 +118,8 @@ class Bot:
         elif run["status"] == "failed":
             text = f"Note saved in Likho as {note_id}. {run['error']}"
         else:
-            text = run["text"] if run["edited_text"] is None else run["edited_text"]
+            # Never the hand edit. The same audio may have been edited by someone else in the web app.
+            text = run["text"]
             if run["translation"]:
                 text += "\n\nEnglish translation:\n" + run["translation"]
             if run["fallback_reason"]:

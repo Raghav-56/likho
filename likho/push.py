@@ -87,7 +87,7 @@ class Push:
         )
         return _base64url(public)
 
-    def subscribe(self, subscription: Subscription) -> None:
+    def subscribe(self, subscription: Subscription, session_hash: str | None = None) -> None:
         try:
             _validate_endpoint(subscription.endpoint)
             if _length(subscription.keys.p256dh) != 65 or _length(subscription.keys.auth) != 16:
@@ -97,11 +97,12 @@ class Push:
         expires = subscription.expiration_time
         with self.store.connection(write=True) as db:
             db.execute(
-                """INSERT INTO push_subscriptions VALUES (?,?,?,?)
+                """INSERT INTO push_subscriptions(endpoint,p256dh,auth,expires_at,session_hash) VALUES (?,?,?,?,?)
                    ON CONFLICT(endpoint) DO UPDATE SET p256dh=excluded.p256dh,
-                   auth=excluded.auth, expires_at=excluded.expires_at""",
+                   auth=excluded.auth, expires_at=excluded.expires_at,
+                   session_hash=excluded.session_hash""",
                 (subscription.endpoint, subscription.keys.p256dh, subscription.keys.auth,
-                 expires / 1000 if expires else None),
+                 expires / 1000 if expires else None, session_hash),
             )
 
     def remove(self, endpoint: str) -> None:
@@ -126,8 +127,10 @@ class Push:
                 """SELECT p.*,s.p256dh,s.auth FROM push_outbox p JOIN push_subscriptions s
                    ON p.endpoint=s.endpoint WHERE p.sent_at IS NULL AND p.ready_at<=?
                    AND p.attempts<6 AND (s.expires_at IS NULL OR s.expires_at>?)
+                   AND (s.session_hash IS NULL OR EXISTS (
+                      SELECT 1 FROM sessions WHERE token_hash=s.session_hash AND expires_at>?))
                    ORDER BY p.ready_at LIMIT 1""",
-                (now, now),
+                (now, now, now),
             ).fetchone()
         if not row:
             return False

@@ -126,8 +126,10 @@ def _absolute(parts: list[Cue], window: Window) -> list[Cue]:
             continue
         start = min(duration, max(0, cue.start))
         end = min(duration, max(start, cue.end))
-        if end > start:
-            absolute.append(Cue(offset + start, offset + end, cue.text))
+        if end == start:
+            # A word that was heard still counts when the model gives it no length.
+            start, end = max(0, start - 0.01), min(duration, start + 0.01)
+        absolute.append(Cue(offset + start, offset + end, cue.text))
     return absolute
 
 
@@ -183,7 +185,9 @@ def joined(windows: list[Window], results: dict[int, Result], *, translate: bool
         words = result.translated_words if translate else result.words
         segments = result.translated_segments if translate else result.segments
         span = windows[index]
-        parts = _absolute(words or segments, span)
+        parts = _absolute(words, span)
+        if not parts:
+            words, parts = [], _absolute(segments, span)
         indices = [i for i, part in enumerate(parts) if span.core_start / RATE <= _middle(part) < span.core_end / RATE]
         before = sum(_middle(part) < span.core_start / RATE for part in parts)
         tracks[index] = [parts, indices[0] if indices else before, indices[-1] + 1 if indices else before, bool(words)]

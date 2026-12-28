@@ -23,6 +23,7 @@ from .store import LeaseLost, Store
 
 LOG = logging.getLogger(__name__)
 LANGUAGE_WINDOWS = 3
+CLEANUP_SECONDS = 60
 
 
 class Worker:
@@ -215,14 +216,21 @@ def run_lane(worker: Worker, gpu: bool) -> None:
     lane = "kaggle" if gpu else "local"
     last_seen = -10.0
     failures = 0
-    recover = gpu and bool(worker.config.kaggle_notebook)
+    cleanup_at, cleanup_wait = 0.0, CLEANUP_SECONDS
     while not worker.stopping.is_set():
         try:
-            if recover:
+            if gpu and time.monotonic() >= cleanup_at:
                 from .kaggle import ComputeRunner
 
-                ComputeRunner(worker.config).recover()
-                recover = False
+                cleanup_at = time.monotonic() + cleanup_wait
+                runner = ComputeRunner(worker.config)
+                runner.clear_workspaces(worker.store.scratch)
+                if worker.config.kaggle_notebook:
+                    # An open session uses GPU hours, so this never gives up.
+                    with worker._heartbeat([], lane):
+                        clean = runner.recover()
+                    cleanup_wait = CLEANUP_SECONDS if clean else min(cleanup_wait * 2, 1800)
+                    cleanup_at = time.monotonic() + cleanup_wait
             if time.monotonic() - last_seen >= 10:
                 worker.store.mark_lane(lane)
                 last_seen = time.monotonic()
@@ -255,6 +263,7 @@ def serve_worker(config: Config) -> int:
         for old in store.scratch.glob("cpu-*"):
             if old.is_dir():
                 shutil.rmtree(old)
+        store.remove_files()
         worker = Worker(store, stopping)
         remote = Thread(target=run_lane, args=(worker, True), name="likho-kaggle")
         notifications = Thread(target=Push(store).loop, args=(stopping,), name="likho-push")
