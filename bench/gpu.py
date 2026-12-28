@@ -25,7 +25,7 @@ if Path('previous.json').exists():
             if stem in previous:
                 assert previous[stem]['model'] == models[key]
                 Path(stem + '.json').write_text(json.dumps(previous[stem], ensure_ascii=False))
-if all(key.startswith('qwen') for group in jobs for key, *_ in group):
+if all(models[key].get('runtime') == 'transformers' for group in jobs for key, *_ in group):
     subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', 'transformers==5.27.1',
                     'faster-whisper==1.2.1'], check=True, timeout=180)
 else:

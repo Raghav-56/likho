@@ -41,8 +41,12 @@ def main():
     output = root / f'{args.device}-{args.key}-{args.beam}.json'
     start = time.perf_counter()
     if spec.get('runtime') == 'transformers':
-        from qwen import Qwen
-        net = Qwen(spec)
+        if args.key.startswith('qwen'):
+            from qwen import Qwen
+            net = Qwen(spec)
+        else:
+            from hf_asr import NativeASR
+            net = NativeASR(args.key, spec)
     elif spec.get('runtime') == 'sherpa-onnx':
         from transducer import Transducer
         net = Transducer(args.model_dir, args.key == 'nemotron')

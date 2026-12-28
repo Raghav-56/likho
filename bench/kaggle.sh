@@ -9,7 +9,7 @@ here=$PWD
 target=$DATA/${1:?Provide a unique result stem}.json
 test ! -e "$target"
 args=()
-for file in "$DATA"/speech*.zip "$DATA"/manifest.json "$here"/{cuda.py,run.py,models.json,qwen.py}; do
+for file in "$DATA"/speech*.zip "$DATA"/manifest.json "$here"/{cuda.py,run.py,models.json,qwen.py,hf_asr.py}; do
     args+=(--upload "$file" "$(basename "$file")")
 done
 if [[ -n "${RESUME_FILE:-}" ]]; then

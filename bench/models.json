@@ -186,5 +186,34 @@
       "hi",
       "hinglish"
     ]
+  },
+  "cohere2": {
+    "id": "CohereLabs/cohere-transcribe-2.0",
+    "revision": "e7a14c47621a0b2f905fe22e42f601ac0e218201",
+    "license": "apache-2.0",
+    "groups": [
+      "en"
+    ],
+    "runtime": "transformers"
+  },
+  "parakeet-hf": {
+    "id": "nvidia/parakeet-tdt-0.6b-v3",
+    "revision": "541d1f99c6b0c3cd0b11a95167540bb8edefd82b",
+    "license": "cc-by-4.0",
+    "groups": [
+      "en"
+    ],
+    "runtime": "transformers"
+  },
+  "nemotron-hf": {
+    "id": "nvidia/nemotron-3.5-asr-streaming-0.6b",
+    "revision": "ea30d66debe3740a08b573244286791d423d6b3e",
+    "license": "openmdw-1.1",
+    "groups": [
+      "en",
+      "hi",
+      "hinglish"
+    ],
+    "runtime": "transformers"
   }
 }
