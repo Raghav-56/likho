@@ -87,7 +87,7 @@ class Config:
     kaggle_notebook: str = ""
     kaggle_project: Path = Path.home() / "kaggle-compute"
     kaggle_daily_hours: float = 2
-    kaggle_batch_size: int = 4
+    kaggle_batch_size: int = 24
     kaggle_batch_seconds: int = 20
     kaggle_setup_seconds: int = 300
     kaggle_start_timeout: int = 180
@@ -125,7 +125,7 @@ class Config:
             kaggle_notebook=notebook,
             kaggle_project=Path(env.get("LIKHO_KAGGLE_PROJECT", cls.kaggle_project)).expanduser(),
             kaggle_daily_hours=float(env.get("LIKHO_KAGGLE_DAILY_HOURS", "2")),
-            kaggle_batch_size=int(env.get("LIKHO_KAGGLE_BATCH_SIZE", "4")),
+            kaggle_batch_size=int(env.get("LIKHO_KAGGLE_BATCH_SIZE", "24")),
             kaggle_batch_seconds=int(env.get("LIKHO_KAGGLE_BATCH_SECONDS", "20")),
             kaggle_setup_seconds=int(env.get("LIKHO_KAGGLE_SETUP_SECONDS", "300")),
             kaggle_start_timeout=int(env.get("LIKHO_KAGGLE_START_TIMEOUT", "180")),

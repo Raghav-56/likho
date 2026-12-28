@@ -59,7 +59,8 @@ class Qwen:
             return Result()
         start, end = span
         with self.torch.inference_mode():
-            inputs = self.processor.apply_transcription_request(audio=samples[start:end])
+            # Without this, Qwen guesses again for every window and can switch script inside one Note.
+            inputs = self.processor.apply_transcription_request(audio=samples[start:end], language=item["language"])
             inputs = inputs.to(self.network.device, self.network.dtype)
             ids = self.network.generate(**inputs, max_new_tokens=256, do_sample=False)
             tokens = ids[:, inputs["input_ids"].shape[1]:]
