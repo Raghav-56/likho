@@ -1,0 +1,130 @@
+{
+  "tiny.en": {
+    "id": "Systran/faster-whisper-tiny.en",
+    "revision": "0d3d19a32d3338f10357c0889762bd8d64bbdeba",
+    "license": "mit",
+    "groups": [
+      "en"
+    ]
+  },
+  "base.en": {
+    "id": "Systran/faster-whisper-base.en",
+    "revision": "3d3d5dee26484f91867d81cb899cfcf72b96be6c",
+    "license": "mit",
+    "groups": [
+      "en"
+    ]
+  },
+  "small.en": {
+    "id": "Systran/faster-whisper-small.en",
+    "revision": "d1d751a5f8271d482d14ca55d9e2deeebbae577f",
+    "license": "mit",
+    "groups": [
+      "en"
+    ]
+  },
+  "tiny": {
+    "id": "Systran/faster-whisper-tiny",
+    "revision": "d90ca5fe260221311c53c58e660288d3deb8d356",
+    "license": "mit",
+    "groups": [
+      "en",
+      "hi",
+      "hinglish"
+    ]
+  },
+  "base": {
+    "id": "Systran/faster-whisper-base",
+    "revision": "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66",
+    "license": "mit",
+    "groups": [
+      "en",
+      "hi",
+      "hinglish"
+    ]
+  },
+  "small": {
+    "id": "Systran/faster-whisper-small",
+    "revision": "536b0662742c02347bc0e980a01041f333bce120",
+    "license": "mit",
+    "groups": [
+      "en",
+      "hi",
+      "hinglish"
+    ]
+  },
+  "large-v3": {
+    "id": "Systran/faster-whisper-large-v3",
+    "revision": "edaa852ec7e145841d8ffdb056a99866b5f0a478",
+    "license": "mit",
+    "groups": [
+      "en",
+      "hi",
+      "hinglish"
+    ]
+  },
+  "turbo": {
+    "id": "dropbox-dash/faster-whisper-large-v3-turbo",
+    "revision": "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf",
+    "license": "mit",
+    "groups": [
+      "en",
+      "hi",
+      "hinglish"
+    ]
+  },
+  "hi-tiny": {
+    "id": "collabora/whisper-tiny-hindi",
+    "revision": "a4201b88b9e5132b7fa0183ed81b67e40718b24e",
+    "license": "cc-by-4.0",
+    "groups": [
+      "hi",
+      "hinglish"
+    ]
+  },
+  "hi-base": {
+    "id": "collabora/whisper-base-hindi",
+    "revision": "d2ec6a0cc6f6c2412391f0ddf7e50dddaa1d7a34",
+    "license": "cc-by-4.0",
+    "groups": [
+      "hi",
+      "hinglish"
+    ]
+  },
+  "hi-small": {
+    "id": "collabora/whisper-small-hindi",
+    "revision": "c7b7d2c9af0aadeddd655e0bc75652abe3d86822",
+    "license": "cc-by-4.0",
+    "groups": [
+      "hi",
+      "hinglish"
+    ]
+  },
+  "hi-swift": {
+    "id": "Oriserve/Whisper-Hindi2Hinglish-Swift",
+    "revision": "cd0d4d013062d542569135460a79025337df1982",
+    "license": "apache-2.0",
+    "groups": [
+      "hi",
+      "hinglish"
+    ]
+  },
+  "hi-apex": {
+    "id": "Oriserve/Whisper-Hindi2Hinglish-Apex",
+    "revision": "f3214eed20b4e4d4144e739982d911f87b9cb223",
+    "license": "apache-2.0",
+    "groups": [
+      "hi",
+      "hinglish"
+    ]
+  },
+  "hi-prime": {
+    "id": "Oriserve/Whisper-Hindi2Hinglish-Prime",
+    "revision": "4edf7b8291f950e3ac4f32bdacb38c46800e77dc",
+    "license": "apache-2.0",
+    "groups": [
+      "hi",
+      "hinglish"
+    ]
+  }
+}
