@@ -34,7 +34,7 @@ Omit a field to use the saved default. Quick and Better choose Local and Best ch
 }
 ```
 
-The abbreviated `note` here is the full note object below. Each part succeeds or fails on its own. Byte-identical files return the existing note and `duplicate: true`, with its runs and edits. Use rerun to apply new settings to an existing note. The original is durable when a part returns a note ID. Decoding happens in the worker, so corrupt, silent, or over-duration audio can appear as a failed run after upload. The default limits are 200 MB per file and 3 hours of decoded audio.
+The abbreviated `note` here is the full note object below. Each part succeeds or fails on its own. Byte-identical files return the existing note and `duplicate: true`, with its runs and edits. Use rerun to apply new settings to an existing note. The original is durable when a part returns a note ID. Decoding happens in the worker, so corrupt, silent, or over-duration audio can appear as a failed run after upload. The default limits are 200 MB per file and 3 hours of decoded audio. Set `LIKHO_MAX_BYTES` to fit your proxy. For Cloudflare Free, set it below 100 MB and send one Note per request.
 
 `GET /api/notes?q=&limit=50&offset=0` returns `{"items": [Note, …]}`, most recent first. Search covers filenames, transcripts and edits. `limit` accepts 1 to 200. `GET /api/notes/{id}` returns one Note.
 
@@ -59,6 +59,7 @@ The abbreviated `note` here is the full note object below. Each part succeeds or
       "language": "auto",
       "detected_language": null,
       "script": "auto",
+      "requested_script": "auto",
       "quality": "quick",
       "urgency": "hour",
       "due_at": "2026-12-28T17:25:00Z",
@@ -112,7 +113,7 @@ Text export prefers the hand edit. Captions keep the engine's timed text because
 
 ## Queue
 
-`GET /api/queue` returns `{"items": [{"note_id":"…","transcript_id":"…","filename":"…","quality":"best","urgency":"day","status":"waiting_for_gpu","due_at":"…","estimated_ready_at":"…"}], "gpu": {"enabled": true, "active": false, "next_start_at": "…", "hours_left_today": 1.5}, "worker_seen_at": "…"}`, in the order the work will be done. `worker_seen_at` older than a minute means the worker is not running.
+`GET /api/queue` returns `{"items": [{"note_id":"…","transcript_id":"…","filename":"…","quality":"best","urgency":"day","status":"waiting_for_gpu","due_at":"…","estimated_ready_at":"…"}], "gpu": {"enabled": true, "active": false, "next_start_at": "…", "hours_left_today": 1.5}, "worker_seen_at": "…"}`, in each lane's work order. `lanes_seen_at` holds separate `local` and `kaggle` timestamps. A value older than a minute means that lane has missed its heartbeat. `worker_seen_at` is the latest of the two.
 
 ## Notifications
 
@@ -120,8 +121,8 @@ Text export prefers the hand edit. Captions keep the engine's timed text because
 
 ## Live updates
 
-`GET /api/events` opens a server-sent events stream. It emits `event: change` with `data: {"note_id":"…","kind":"updated"}` or `kind: "deleted"`. Fetch the affected note or refresh the list. Event IDs can be sent in the `Last-Event-ID` header on reconnect. With no last ID, open the stream, then fetch a fresh list once it connects. The server sends comment keepalives. `GET /health` returns `{"status":"ok"}` when the server can read the database.
+`GET /api/events` opens a server-sent events stream. It emits `event: change` with `data: {"note_id":"…","kind":"updated"}` or `kind: "deleted"`. Fetch the affected note or refresh the list. Event IDs can be sent in the `Last-Event-ID` header on reconnect. With no last ID, open the stream, then fetch a fresh list once it connects. The server sends a comment at least every 15 seconds. If the cursor is too old, it emits `event: reset` with `data: {}` and a fresh event ID. Refresh the list and keep the stream open. `GET /health` returns `status: "ok"` when the server can read the database. It also reports `lanes.local` and `lanes.kaggle` as `running` or `unseen`.
 
 ## OpenAI compatibility
 
-`POST /v1/audio/transcriptions` accepts multipart fields `file`, `model`, `language`, `response_format` and an optional `temperature` of 0. Omit `language` for auto. Model aliases are `whisper-1`, `gpt-4o-mini-transcribe`, `quick`, `better` and `best`. The first two select Likho Quick. Supported response formats are `json` (default), `verbose_json`, `text`, `srt`, and `vtt`. With `response_format=verbose_json`, `timestamp_granularities[]=segment` requests segment timestamps. The endpoint saves the note and waits for the selected run. If the compatibility wait expires, HTTP 504 includes the note ID and the queue continues. One file per request.
+`POST /v1/audio/transcriptions` accepts multipart fields `file`, `model`, `language`, `response_format` and an optional `temperature` of 0. Omit `language` for auto. Model aliases are `whisper-1`, `gpt-4o-mini-transcribe`, `quick`, `better` and `best`. The first two select Likho Quick. Supported response formats are `json` (default), `verbose_json`, `text`, `srt`, and `vtt`. With `response_format=verbose_json`, `timestamp_granularities[]=segment` requests segment timestamps. The endpoint saves the note and waits for the selected run. Set `LIKHO_WAIT_SECONDS` below your proxy timeout. If the wait expires, HTTP 504 includes the Note ID and the queue continues. One file per request.

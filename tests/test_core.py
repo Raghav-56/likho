@@ -95,7 +95,7 @@ def test_api_preserves_transcripts_edits_and_exports(config):
     worker = Worker(store)
     headers = {"Authorization": f"Bearer {config.token()}"}
     with TestClient(create_app(config)) as client:
-        assert client.get("/health").json() == {"status": "ok"}
+        assert client.get("/health").json()["status"] == "ok"
         assert client.get("/api/notes").status_code == 401
         assert client.post("/api/notes", content=b"x").status_code == 401
         assert client.get("/api/settings", headers={"Authorization": "Bearer wrong"}).status_code == 401
@@ -182,7 +182,7 @@ def test_seam_keeps_words_with_jitter_and_intentional_repeats():
         results = {0: Result("en", words(left_times, 0)), 1: Result("en", words(right_times, 22))}
         assert summarize(windows, results, "auto", False)["text"] == "we go go now please"
         captions = joined(windows, results)
-        assert all(left.end <= right.start for left, right in zip(captions, captions[1:]))
+        assert all(left.end <= right.start for left, right in zip(captions, captions[1:], strict=False))
     assert romanize("नमस्ते, मैं यहाँ हूँ। Keep this.") == "namaste, main yahaan hoon. Keep this."
 
 

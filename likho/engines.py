@@ -147,6 +147,8 @@ class FakeEngine:
     def transcribe(self, samples: bytes, job: dict) -> Result:
         if self.stopping.wait(self.config.fake_delay):
             raise Interrupted
+        if self.config.fake_fail:
+            raise EngineError("The fake engine was configured to fail this Run.", retry=False, fallback=False)
         language = "en" if job["language"] == "auto" else job["language"]
         text = "यह एक परीक्षण है।" if language in ("hi", "hinglish") else "This is a test transcript."
         duration = len(samples) / 2 / RATE

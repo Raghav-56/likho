@@ -5,8 +5,8 @@ import fcntl
 import logging
 import shutil
 import signal
-import sqlite3
 import tempfile
+import time
 from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
@@ -40,16 +40,16 @@ class Worker:
         self.client.close()
 
     @contextmanager
-    def _heartbeat(self, jobs: list[dict]):
+    def _heartbeat(self, runs: list[dict], lane: str | None = None):
         finished = Event()
 
         def pulse():
             interval = max(0.05, self.config.lease_seconds / 3)
             while not finished.wait(interval):
                 try:
-                    self.store.heartbeat(jobs)
-                except sqlite3.Error:
-                    LOG.warning("Could not renew worker leases.")
+                    self.store.heartbeat(runs, lane)
+                except Exception as exc:
+                    LOG.warning("Could not renew Run leases (%s).", type(exc).__name__)
 
         thread = Thread(target=pulse, name="likho-heartbeat", daemon=True)
         thread.start()
@@ -88,12 +88,18 @@ class Worker:
         if gpu is not False and (jobs := self.store.claim(gpu=True)):
             from .kaggle import KaggleBatch
 
-            with self._heartbeat(jobs):
-                KaggleBatch(self, self.kaggle_runner).process(jobs)
+            with self._heartbeat(jobs, "kaggle"):
+                fake = [run for run in jobs if run["route_engine"] == "fake"]
+                for run in fake:
+                    with self._handle_failure(run, gpu=True):
+                        self._run(run, gpu=True)
+                real = [run for run in jobs if run["route_engine"] != "fake"]
+                if real:
+                    KaggleBatch(self, self.kaggle_runner).process(real)
             return True
         if gpu is not True and (jobs := self.store.claim()):
             job = jobs[0]
-            with self._heartbeat(jobs), self._handle_failure(job):
+            with self._heartbeat(jobs, "local"), self._handle_failure(job):
                 self._run(job)
             return True
         return False
@@ -103,7 +109,7 @@ class Worker:
             raise Interrupted
         return decode(self.store.original(job["note_id"]), destination, self.config.max_seconds)
 
-    def _run(self, job: dict) -> None:
+    def _run(self, job: dict, *, gpu: bool = False) -> None:
         with tempfile.TemporaryDirectory(dir=self.store.scratch, prefix="cpu-") as directory:
             audio = self.decode_job(job, Path(directory) / "audio.wav")
             engine = job["route_engine"]
@@ -134,6 +140,9 @@ class Worker:
                     raise Interrupted
                 if index in results:
                     continue
+                if not gpu and self.store.local_pause_needed(job):
+                    self.store.yield_claim(job)
+                    return
                 result = Result() if audio.quiet(window) else self._transcribe(audio.read(window), job, model)
                 self.checkpoint(job, windows, results, index, result)
             self.complete(job, results)
@@ -167,6 +176,31 @@ class Worker:
         return self.http.transcribe(samples, job)
 
 
+def run_lane(worker: Worker, gpu: bool) -> None:
+    lane = "kaggle" if gpu else "local"
+    last_seen = -10.0
+    failures = 0
+    recover = gpu and bool(worker.config.kaggle_notebook)
+    while not worker.stopping.is_set():
+        try:
+            if recover:
+                from .kaggle import ComputeRunner
+
+                ComputeRunner(worker.config).recover()
+                recover = False
+            if time.monotonic() - last_seen >= 10:
+                worker.store.mark_lane(lane)
+                last_seen = time.monotonic()
+            worked = worker.tick(gpu=gpu)
+            failures = 0
+            if not worked:
+                worker.stopping.wait(worker.config.poll_seconds)
+        except Exception as exc:
+            failures = min(failures + 1, 6)
+            LOG.error("The %s lane will retry after %s.", lane, type(exc).__name__)
+            worker.stopping.wait(0.25 * 2 ** (failures - 1))
+
+
 def serve_worker(config: Config) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     store = Store(config)
@@ -187,24 +221,11 @@ def serve_worker(config: Config) -> int:
             if old.is_dir():
                 shutil.rmtree(old)
         worker = Worker(store, stopping)
-        if config.kaggle_notebook:
-            from .kaggle import ComputeRunner
-
-            ComputeRunner(config).recover()
-        def lane(gpu: bool):
-            while not stopping.is_set():
-                try:
-                    if not worker.tick(gpu=gpu):
-                        stopping.wait(config.poll_seconds)
-                except sqlite3.Error as exc:
-                    LOG.error("SQLite is unavailable (%s). Retrying.", type(exc).__name__)
-                    stopping.wait(2)
-
-        remote = Thread(target=lane, args=(True,), name="likho-kaggle")
+        remote = Thread(target=run_lane, args=(worker, True), name="likho-kaggle")
         remote.start()
         LOG.info("Local and Kaggle lanes are ready.")
         try:
-            lane(False)
+            run_lane(worker, False)
         finally:
             stopping.set()
             remote.join()

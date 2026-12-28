@@ -13,10 +13,11 @@ from pathlib import Path
 from typing import BinaryIO
 from uuid import uuid4
 
-from .config import Choices, ChoicesPatch, Config, Defaults, RunRequest, fsync_directory
+from .config import Choices, ChoicesPatch, Config, Defaults, RunRequest, Urgency, fsync_directory
+from .queueing import URGENCY_SECONDS, batch_start, gpu_lane, remaining
 
 ACTIVE = ("queued", "preparing", "transcribing", "waiting_for_gpu")
-TERMINAL = ("done", "failed")
+TERMINAL = ("done", "failed", "cancelled")
 
 
 class UploadError(Exception):
@@ -54,6 +55,15 @@ class Store:
         with self.connection() as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.executescript(Path(__file__).with_name("schema.sql").read_text())
+        with self.connection(write=True) as db:
+            fields = {row["name"] for row in db.execute("PRAGMA table_info(runs)")}
+            if "urgency" not in fields:
+                db.execute("ALTER TABLE runs ADD COLUMN urgency TEXT NOT NULL DEFAULT 'hour'")
+            if "due_at" not in fields:
+                db.execute("ALTER TABLE runs ADD COLUMN due_at REAL NOT NULL DEFAULT 0")
+                db.execute("UPDATE runs SET due_at=created_at+3600")
+                db.execute("UPDATE runs SET status='waiting_for_gpu' WHERE route_engine='kaggle' AND status='queued'")
+            db.execute("CREATE INDEX IF NOT EXISTS runs_due ON runs(status, due_at, ready_at)")
 
     @contextmanager
     def connection(self, *, write: bool = False, snapshot: bool = False):
@@ -99,12 +109,13 @@ class Store:
     @staticmethod
     def _new_run(db: sqlite3.Connection, note_id: str, choices: Choices, now: float) -> str:
         def add(run_id: str, engine: str, quality: str, preview_for: str | None) -> None:
+            status = "waiting_for_gpu" if gpu_lane(engine, quality) else "queued"
             db.execute(
                 """INSERT INTO runs(id, note_id, preview_for, status, engine, route_engine, route_quality,
-                                    language, script, quality, translate, created_at, ready_at)
-                   VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (run_id, note_id, preview_for, engine, engine, quality, choices.language, choices.script,
-                 quality, choices.translate, now, now),
+                                    language, script, quality, urgency, due_at, translate, created_at, ready_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (run_id, note_id, preview_for, status, engine, engine, quality, choices.language, choices.script,
+                 quality, choices.urgency, now + URGENCY_SECONDS[choices.urgency], choices.translate, now, now),
             )
 
         run_id = uuid4().hex
@@ -169,9 +180,9 @@ class Store:
                 return None
             existing = db.execute(
                 """SELECT id FROM runs WHERE note_id=? AND preview_for IS NULL
-                   AND engine=? AND language=? AND script=? AND quality=? AND translate=?
-                   AND status NOT IN ('done','failed') ORDER BY rowid DESC LIMIT 1""",
-                (note_id, choices.engine, choices.language, choices.script, choices.quality, choices.translate),
+                   AND engine=? AND language=? AND script=? AND quality=? AND translate=? AND urgency=?
+                   AND status NOT IN ('done','failed','cancelled') ORDER BY rowid DESC LIMIT 1""",
+                (note_id, choices.engine, choices.language, choices.script, choices.quality, choices.translate, choices.urgency),
             ).fetchone()
             if existing:
                 return existing["id"]
@@ -198,8 +209,7 @@ class Store:
             fsync_directory(self.originals)
         return bool(deleted)
 
-    @staticmethod
-    def _note(db: sqlite3.Connection, row: sqlite3.Row) -> dict:
+    def _note(self, db: sqlite3.Connection, row: sqlite3.Row, forecasts: dict) -> dict:
         note = dict(row)
         runs = db.execute(
             """SELECT r.*, COALESCE(parent.rowid, r.rowid) AS run_order
@@ -212,21 +222,26 @@ class Store:
         note.update(
             status=primary["status"],
             shown_transcript_id=shown["id"] if shown else None,
-            transcripts=[Store._transcript(run) for run in runs],
+            transcripts=[self._transcript(run, forecasts.get(run["id"])) for run in runs],
             created_at=timestamp(row["created_at"]),
             updated_at=timestamp(row["updated_at"]),
         )
         return note
 
     @staticmethod
-    def _transcript(row: sqlite3.Row) -> dict:
+    def _transcript(row: sqlite3.Row, forecast: dict | None = None) -> dict:
         keys = (
             "id status engine actual_engine language detected_language quality model_id model_revision text "
-            "edited_text translation error fallback_reason attempts chunks_done chunks_total elapsed_seconds"
+            "edited_text translation error fallback_reason attempts chunks_done chunks_total elapsed_seconds urgency"
         )
         result = {key: row[key] for key in keys.split()}
         result.update(
             script=row["output_script"] or row["script"],
+            requested_script=row["script"],
+            due_at=timestamp(row["due_at"]),
+            estimated_ready_at=(forecast or {}).get("estimated_ready_at"),
+            queue_position=(forecast or {}).get("queue_position"),
+            is_preview=row["preview_for"] is not None,
             translate=bool(row["translate"]),
             segments=json.loads(row["segments"]),
             created_at=timestamp(row["created_at"]),
@@ -238,7 +253,7 @@ class Store:
     def note(self, note_id: str) -> dict | None:
         with self.connection(snapshot=True) as db:
             row = db.execute("SELECT * FROM notes WHERE id=?", (note_id,)).fetchone()
-            return self._note(db, row) if row else None
+            return self._note(db, row, self._forecast(db)[0]) if row else None
 
     def list_notes(self, query: str, limit: int, offset: int) -> list[dict]:
         with self.connection(snapshot=True) as db:
@@ -252,7 +267,8 @@ class Store:
                    ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?""",
                 (query, query, query, query, limit, offset),
             ).fetchall()
-            return [self._note(db, row) for row in rows]
+            forecasts, _, _ = self._forecast(db)
+            return [self._note(db, row, forecasts) for row in rows]
 
     def run(self, run_id: str) -> dict | None:
         with self.connection() as db:
@@ -279,10 +295,12 @@ class Store:
         with self.connection(write=True) as db:
             self._update_claim(db, job, values)
 
-    def heartbeat(self, jobs: list[dict]) -> None:
+    def heartbeat(self, runs: list[dict], lane: str | None = None) -> None:
         with self.connection(write=True) as db:
             now = time.time()
-            for job in jobs:
+            if lane:
+                self._mark_lane(db, lane, now)
+            for job in runs:
                 db.execute(
                     "UPDATE runs SET lease_until=? WHERE id=? AND lease_token=? AND lease_until>?",
                     (now + self.config.lease_seconds, job["id"], job["lease_token"], now),
@@ -292,7 +310,7 @@ class Store:
         values = {"error": message, "lease_token": None, "lease_until": None}
         now = time.time()
         if retry and job["route_attempts"] < self.config.max_attempts:
-            status = "waiting_for_gpu" if job["route_engine"] == "kaggle" and job["chunk_plan"] else "queued"
+            status = "waiting_for_gpu" if gpu_lane(job["route_engine"], job["route_quality"]) else "queued"
             backoff = self.config.retry_seconds * 2 ** (job["route_attempts"] - 1)
             return values | {"status": status, "ready_at": now + backoff}
         if fallback and not job["fallback_reason"]:
@@ -322,24 +340,25 @@ class Store:
             expired = db.execute("SELECT * FROM runs WHERE lease_until<=?", (now,)).fetchall()
             for row in expired:
                 job = dict(row)
-                values = self._failure(job, "The worker stopped. Resuming saved work.", retry=True, fallback=True)
+                values = self._failure(job, "The worker stopped. Resuming saved chunks.", retry=True, fallback=True)
                 updates = ", ".join(f"{name}=?" for name in values)
                 db.execute(f"UPDATE runs SET {updates} WHERE id=?", (*values.values(), job["id"]))
                 self.changed(db, job["note_id"])
             if gpu:
-                rows = db.execute(
-                    """SELECT * FROM runs WHERE status='waiting_for_gpu' AND ready_at<=? AND lease_token IS NULL
-                       ORDER BY ready_at, rowid LIMIT ?""",
+                rows = [dict(row) for row in db.execute(
+                    """SELECT r.*, n.duration_seconds, n.size_bytes, n.filename FROM runs r
+                       JOIN notes n ON n.id=r.note_id
+                       WHERE r.status='waiting_for_gpu' AND r.ready_at<=? AND r.lease_token IS NULL
+                       ORDER BY r.due_at, r.created_at, r.rowid LIMIT ?""",
                     (now, self.config.kaggle_batch_size),
-                ).fetchall()
-                if len(rows) < self.config.kaggle_batch_size and (
-                    not rows or now - rows[0]["ready_at"] < self.config.kaggle_batch_seconds
-                ):
+                )]
+                start_at = batch_start(self.config, rows, now)
+                if start_at is None or start_at > now:
                     return []
             else:
                 rows = db.execute(
                     """SELECT * FROM runs WHERE status='queued' AND ready_at<=?
-                       ORDER BY (route_engine='kaggle'), (preview_for IS NULL), ready_at, rowid LIMIT 1""",
+                       ORDER BY due_at, created_at, (preview_for IS NULL), rowid LIMIT 1""",
                     (now,),
                 ).fetchall()
             jobs = []
@@ -362,6 +381,117 @@ class Store:
                 self.changed(db, job["note_id"])
                 jobs.append(job)
             return jobs
+
+    @staticmethod
+    def _mark_lane(db: sqlite3.Connection, lane: str, now: float) -> None:
+        db.execute(
+            "INSERT INTO worker_lanes VALUES (?, ?) ON CONFLICT(lane) DO UPDATE SET seen_at=excluded.seen_at",
+            (lane, now),
+        )
+
+    def mark_lane(self, lane: str) -> None:
+        with self.connection(write=True) as db:
+            self._mark_lane(db, lane, time.time())
+
+    def lane_activity(self, db: sqlite3.Connection) -> dict[str, float | None]:
+        seen = {"local": None, "kaggle": None}
+        seen.update({row["lane"]: row["seen_at"] for row in db.execute("SELECT lane, seen_at FROM worker_lanes")})
+        return seen
+
+    def _forecast(self, db: sqlite3.Connection) -> tuple[dict, list[dict], dict]:
+        now = time.time()
+        rows = [dict(row) for row in db.execute(
+            """SELECT r.*, n.filename, n.size_bytes, n.duration_seconds FROM runs AS r
+               JOIN notes AS n ON n.id=r.note_id WHERE r.status NOT IN ('done','failed','cancelled')
+               ORDER BY r.lease_token IS NULL, r.due_at, r.created_at, r.preview_for IS NULL, r.rowid"""
+        )]
+        local = [row for row in rows if not gpu_lane(row["route_engine"], row["route_quality"])]
+        gpu = [row for row in rows if gpu_lane(row["route_engine"], row["route_quality"])]
+        gpu_active = any(row["lease_token"] and row["lease_until"] > now for row in gpu)
+        gpu_waiting = [row for row in gpu if not row["lease_token"]]
+        gpu_start = batch_start(self.config, gpu_waiting[:self.config.kaggle_batch_size], now)
+        local_clock = now
+        gpu_clock = now
+        if not gpu_active and gpu_start:
+            setup = self.config.kaggle_setup_seconds if gpu_waiting[0]["route_engine"] == "kaggle" else 0
+            gpu_clock = gpu_start + setup
+        forecasts = {}
+        for position, row in enumerate(local, 1):
+            local_clock = max(local_clock, row["ready_at"]) + remaining(self.config, row)
+            forecasts[row["id"]] = {"queue_position": position, "estimated_ready_at": timestamp(local_clock)}
+        for position, row in enumerate(gpu, 1):
+            gpu_clock = max(gpu_clock, row["ready_at"]) + remaining(self.config, row)
+            forecasts[row["id"]] = {"queue_position": position, "estimated_ready_at": timestamp(gpu_clock)}
+        used = db.execute(
+            "SELECT COALESCE(SUM(seconds),0) FROM kaggle_usage WHERE started_at>?", (now - 86400,)
+        ).fetchone()[0]
+        return forecasts, rows, {
+            "enabled": "kaggle" in self.config.engines or self.config.fake,
+            "active": gpu_active, "next_start_at": timestamp(gpu_start),
+            "hours_left_today": round(max(0, self.config.kaggle_daily_hours - used / 3600), 3),
+        }
+
+    def queue(self) -> dict:
+        with self.connection(snapshot=True) as db:
+            estimates, rows, gpu = self._forecast(db)
+            seen = self.lane_activity(db)
+        return {
+            "items": [
+                {key: row[key] for key in ("note_id", "filename", "quality", "urgency", "status")}
+                | {"transcript_id": row["id"], "due_at": timestamp(row["due_at"])} | estimates[row["id"]]
+                for row in rows
+            ],
+            "gpu": gpu, "worker_seen_at": timestamp(max((value for value in seen.values() if value), default=None)),
+            "lanes_seen_at": {lane: timestamp(value) for lane, value in seen.items()},
+        }
+
+    def change_urgency(self, note_id: str, run_id: str, urgency: Urgency) -> bool | None:
+        with self.connection(write=True) as db:
+            row = db.execute("SELECT status FROM runs WHERE note_id=? AND id=?", (note_id, run_id)).fetchone()
+            if not row:
+                return None
+            if row["status"] in TERMINAL:
+                return False
+            db.execute(
+                """UPDATE runs SET urgency=?, due_at=? WHERE (id=? OR preview_for=?)
+                   AND status NOT IN ('done','failed','cancelled')""",
+                (urgency, time.time() + URGENCY_SECONDS[urgency], run_id, run_id),
+            )
+            self.changed(db, note_id)
+        return True
+
+    def cancel(self, note_id: str, run_id: str) -> bool | None:
+        with self.connection(write=True) as db:
+            row = db.execute("SELECT status FROM runs WHERE note_id=? AND id=?", (note_id, run_id)).fetchone()
+            if not row:
+                return None
+            if row["status"] == "cancelled":
+                return True
+            if row["status"] in TERMINAL:
+                return False
+            now = time.time()
+            db.execute(
+                """UPDATE runs SET status='cancelled', lease_token=NULL, lease_until=NULL, finished_at=?,
+                   elapsed_seconds=?-started_at WHERE (id=? OR preview_for=?)
+                   AND status NOT IN ('done','failed','cancelled')""",
+                (now, now, run_id, run_id),
+            )
+            self.changed(db, note_id)
+        return True
+
+    def local_pause_needed(self, run: dict) -> bool:
+        with self.connection(snapshot=True) as db:
+            current = db.execute(
+                "SELECT due_at FROM runs WHERE id=? AND lease_token=? AND lease_until>?",
+                (run["id"], run["lease_token"], time.time()),
+            ).fetchone()
+            if current is None:
+                raise LeaseLost
+            return db.execute(
+                """SELECT 1 FROM runs WHERE status='queued'
+                   AND ready_at<=? AND due_at<? LIMIT 1""",
+                (time.time(), current["due_at"]),
+            ).fetchone() is not None
 
     def prepare(self, job: dict, duration: float, plan: list, model_id: str, revision: str,
                 status: str = "transcribing") -> list[dict]:

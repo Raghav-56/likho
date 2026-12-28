@@ -6,10 +6,10 @@ import zipfile
 
 import httpx
 
-from likho.config import Config, RunRequest
+from likho.config import Config
 from likho.engines import HttpEngine
 from likho.recognition import Cue, EngineError, Result
-from likho.store import Store, validate_choices
+from likho.store import Store
 from likho.worker import Worker
 from tests.test_core import sample, upload
 
@@ -47,13 +47,9 @@ def test_kaggle_batches_and_resumes_by_run_id(tmp_path):
     runner = FakeRunner()
     worker = Worker(store, kaggle_runner=runner)
     try:
-        assert worker.tick()
-        # Turn off immediate batching until both notes are waiting.
         assert store.run(first)["status"] == "waiting_for_gpu"
-        second_claim = store.claim()[0]
-        with worker._heartbeat([second_claim]):
-            worker._run(second_claim)
-        assert worker.tick()
+        assert store.run(second)["status"] == "waiting_for_gpu"
+        assert worker.tick(gpu=True)
         assert {item["id"].split(".")[0] for item in runner.batches[0]} == {first, second}
         assert store.note(two)["status"] == "done"
         assert store.run(second)["text"] == "second note"
@@ -83,11 +79,11 @@ def test_kaggle_failure_keeps_quick_preview_and_uses_local_better(tmp_path, monk
         "en", segments=[Cue(0, 1, f"local {job['route_quality']}")])
     )
     try:
-        assert worker.tick()
+        assert worker.tick(gpu=False)
         note = store.note(note_id)
         preview = next(run for run in note["transcripts"] if run["quality"] == "quick")
         assert preview["status"] == "done" and note["shown_transcript_id"] == preview["id"]
-        assert worker.tick() and worker.tick() and worker.tick()
+        assert worker.tick(gpu=True) and worker.tick(gpu=False)
         primary = store.run(run_id)
         assert primary["status"] == "done" and primary["actual_engine"] == "local"
         assert primary["text"] == "local better" and "Fallback" not in primary["text"]
@@ -109,7 +105,7 @@ def test_kaggle_cap_skips_runner_before_upload(tmp_path):
 
     worker = Worker(store, kaggle_runner=NoSession())
     try:
-        assert worker.tick() and worker.tick()
+        assert worker.tick(gpu=True)
         run = store.run(run_id)
         assert run["status"] == "queued" and "daily Kaggle limit" in run["fallback_reason"]
     finally:

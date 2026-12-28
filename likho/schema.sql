@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS runs (
     script TEXT NOT NULL,
     output_script TEXT,
     quality TEXT NOT NULL,
+    urgency TEXT NOT NULL DEFAULT 'hour',
+    due_at REAL NOT NULL DEFAULT 0,
     translate INTEGER NOT NULL,
     model_id TEXT,
     model_revision TEXT,
@@ -81,3 +83,26 @@ CREATE TABLE IF NOT EXISTS telegram_inbox (
     run_id TEXT REFERENCES runs(id) ON DELETE SET NULL,
     sent INTEGER NOT NULL DEFAULT 0
 );
+
+CREATE TABLE IF NOT EXISTS worker_lanes (
+    lane TEXT PRIMARY KEY,
+    seen_at REAL NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS password_auth (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    password_hash TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    expires_at REAL NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS signin_attempts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source TEXT NOT NULL,
+    attempted_at REAL NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS signin_attempts_time ON signin_attempts(attempted_at);

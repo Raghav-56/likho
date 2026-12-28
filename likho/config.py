@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict
 Language = Literal["auto", "en", "hi", "hinglish"]
 Script = Literal["auto", "devanagari", "roman"]
 Quality = Literal["quick", "better", "best"]
+Urgency = Literal["now", "hour", "day"]
 EngineId = Literal["local", "kaggle", "openai", "sarvam", "fake"]
 
 
@@ -23,6 +24,7 @@ class Defaults(BaseModel):
     language: Language = "auto"
     script: Script = "auto"
     quality: Quality = "quick"
+    urgency: Urgency = "hour"
     translate: bool = False
     preview: bool = True
 
@@ -33,6 +35,7 @@ class ChoicesPatch(BaseModel):
     language: Language | None = None
     script: Script | None = None
     quality: Quality | None = None
+    urgency: Urgency | None = None
     translate: bool | None = None
     preview: bool | None = None
 
@@ -71,6 +74,7 @@ class Config:
     openai_wait_seconds: int = 180
     fake: bool = False
     fake_delay: float = 0
+    fake_fail: bool = False
     openai_url: str = "https://api.openai.com/v1"
     openai_key: str = ""
     openai_model: str = "whisper-1"
@@ -82,6 +86,7 @@ class Config:
     kaggle_daily_hours: float = 2
     kaggle_batch_size: int = 4
     kaggle_batch_seconds: int = 20
+    kaggle_setup_seconds: int = 300
     kaggle_start_timeout: int = 180
     kaggle_run_timeout: int = 900
     telegram_token: str = ""
@@ -105,6 +110,7 @@ class Config:
             openai_wait_seconds=int(env.get("LIKHO_WAIT_SECONDS", "180")),
             fake=env.get("LIKHO_FAKE") == "1",
             fake_delay=float(env.get("LIKHO_FAKE_DELAY", "0")),
+            fake_fail=env.get("LIKHO_FAKE_FAIL") == "1",
             openai_url=env.get("LIKHO_OPENAI_URL", cls.openai_url).rstrip("/"),
             openai_key=env.get("LIKHO_OPENAI_KEY", ""),
             openai_model=env.get("LIKHO_OPENAI_MODEL", "whisper-1"),
@@ -116,6 +122,7 @@ class Config:
             kaggle_daily_hours=float(env.get("LIKHO_KAGGLE_DAILY_HOURS", "2")),
             kaggle_batch_size=int(env.get("LIKHO_KAGGLE_BATCH_SIZE", "4")),
             kaggle_batch_seconds=int(env.get("LIKHO_KAGGLE_BATCH_SECONDS", "20")),
+            kaggle_setup_seconds=int(env.get("LIKHO_KAGGLE_SETUP_SECONDS", "300")),
             kaggle_start_timeout=int(env.get("LIKHO_KAGGLE_START_TIMEOUT", "180")),
             kaggle_run_timeout=int(env.get("LIKHO_KAGGLE_RUN_TIMEOUT", "900")),
             telegram_token=env.get("LIKHO_TELEGRAM_TOKEN", ""),

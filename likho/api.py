@@ -17,7 +17,8 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers, UploadFile
 from starlette.responses import JSONResponse, Response, StreamingResponse
 
-from .config import ChoicesPatch, Config, RunRequest
+from .auth import SESSION_COOKIE, SESSION_SECONDS, RateLimited, Sessions, same_origin
+from .config import ChoicesPatch, Config, RunRequest, Urgency
 from .store import TERMINAL, Store, UploadError, validate_choices
 
 MAX_FILES = 12
@@ -28,6 +29,14 @@ EXPORTS = {
 
 class Edit(BaseModel):
     text: Annotated[str | None, Field(max_length=2_000_000)]
+
+
+class SignIn(BaseModel):
+    password: Annotated[str, Field(max_length=1024)]
+
+
+class UrgencyChange(BaseModel):
+    urgency: Urgency
 
 
 def cue_time(seconds: float, separator: str) -> str:
@@ -55,23 +64,31 @@ def render_export(run: dict, kind: str) -> str:
 
 
 class RequestLimits:
-    def __init__(self, app, token: str, max_bytes: int):
+    def __init__(self, app, token: str, max_bytes: int, sessions: Sessions):
         self.app = app
         self.token = f"Bearer {token}".encode()
         self.max_bytes = max_bytes
+        self.sessions = sessions
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http" or not scope["path"].startswith(("/api/", "/v1/")):
             return await self.app(scope, receive, send)
         headers = Headers(scope=scope)
-        given = headers.get("authorization", "").encode()
-        if not secrets.compare_digest(given, self.token):
-            response = JSONResponse({"detail": "A valid API token is required."}, status_code=401,
-                                    headers={"WWW-Authenticate": "Bearer"})
-            return await response(scope, receive, send)
-
         path = scope["path"]
         method = scope["method"]
+        signin = path == "/api/session" and method == "POST"
+        given = headers.get("authorization", "").encode()
+        bearer = secrets.compare_digest(given, self.token)
+        cookie = Request(scope).cookies.get(SESSION_COOKIE)
+        signed_in = bool(cookie and not bearer and await run_in_threadpool(self.sessions.valid, cookie))
+        if not (signin or bearer or signed_in):
+            response = JSONResponse({"detail": "Sign in or send a valid API token."}, status_code=401,
+                                    headers={"WWW-Authenticate": "Bearer"})
+            return await response(scope, receive, send)
+        if (signin or (signed_in and method not in ("GET", "HEAD", "OPTIONS"))) and not same_origin(scope):
+            response = JSONResponse({"detail": "This request must come from the Likho site."}, status_code=403)
+            return await response(scope, receive, send)
+
         if method == "POST" and path in ("/api/notes", "/v1/audio/transcriptions"):
             files = MAX_FILES if path == "/api/notes" else 1
             maximum = self.max_bytes * files + 1024 * 1024
@@ -103,7 +120,8 @@ def create_app(config: Config | None = None) -> FastAPI:
     config = config or Config.from_env()
     store = Store(config)
     app = FastAPI(title="Likho", docs_url=None, redoc_url=None, openapi_url=None)
-    app.add_middleware(RequestLimits, token=config.token(), max_bytes=config.max_bytes)
+    sessions = Sessions(store)
+    app.add_middleware(RequestLimits, token=config.token(), max_bytes=config.max_bytes, sessions=sessions)
     # Limit simultaneously spooled multipart bodies on this single-host service.
     upload_slots = asyncio.Semaphore(2)
 
@@ -137,8 +155,35 @@ def create_app(config: Config | None = None) -> FastAPI:
     @app.get("/health")
     def health():
         with store.connection() as db:
-            db.execute("SELECT id FROM notes LIMIT 1").fetchone()
-        return {"status": "ok"}
+            activity = store.lane_activity(db)
+        now = time.time()
+        return {"status": "ok", "lanes": {name: (
+            "running" if value and now - value < 60 else "unseen"
+        ) for name, value in activity.items()}}
+
+    @app.post("/api/session", status_code=204)
+    def open_session(request: Request, body: SignIn):
+        try:
+            token = sessions.sign_in(body.password, request.client.host if request.client else "unknown")
+        except RateLimited as exc:
+            raise HTTPException(429, "Too many sign-in attempts. Try again shortly.",
+                                headers={"Retry-After": str(exc.retry_after)}) from exc
+        if not token:
+            raise HTTPException(401, "Incorrect password.")
+        response = Response(status_code=204)
+        response.set_cookie(SESSION_COOKIE, token, max_age=SESSION_SECONDS, httponly=True, secure=True, samesite="lax")
+        return response
+
+    @app.get("/api/session")
+    def read_session():
+        return {"signed_in": True}
+
+    @app.delete("/api/session", status_code=204)
+    def close_session(request: Request, all: bool = False):
+        sessions.revoke(request.cookies.get(SESSION_COOKIE), all_sessions=all)
+        response = Response(status_code=204)
+        response.delete_cookie(SESSION_COOKIE, httponly=True, secure=True, samesite="lax")
+        return response
 
     @app.get("/api/settings")
     def get_settings():
@@ -191,6 +236,28 @@ def create_app(config: Config | None = None) -> FastAPI:
         if not store.edit(note_id, run_id, request.text):
             raise HTTPException(404, "Transcript not found.")
         return get_note(note_id)
+
+    @app.patch("/api/notes/{note_id}/runs/{run_id}")
+    def change_urgency(note_id: str, run_id: str, request: UrgencyChange):
+        changed = store.change_urgency(note_id, run_id, request.urgency)
+        if changed is None:
+            raise HTTPException(404, "Run not found.")
+        if not changed:
+            raise HTTPException(409, "The Run has finished.")
+        return get_note(note_id)
+
+    @app.post("/api/notes/{note_id}/runs/{run_id}/cancel")
+    def cancel_run(note_id: str, run_id: str):
+        cancelled = store.cancel(note_id, run_id)
+        if cancelled is None:
+            raise HTTPException(404, "Run not found.")
+        if not cancelled:
+            raise HTTPException(409, "The Run has finished.")
+        return get_note(note_id)
+
+    @app.get("/api/queue")
+    def queue():
+        return store.queue()
 
     @app.delete("/api/notes/{note_id}", status_code=204)
     def delete(note_id: str):
@@ -274,9 +341,9 @@ def create_app(config: Config | None = None) -> FastAPI:
                 if duplicate:
                     note = await run_in_threadpool(get_note, note_id)
                     match = next((run for run in note["transcripts"] if (
-                        run["engine"], run["language"], run["quality"], run["translate"]
-                    ) == (choices.engine, choices.language, choices.quality, choices.translate)
-                        and run["status"] != "failed"), None)
+                        run["engine"], run["language"], run["quality"], run["translate"], run["requested_script"]
+                    ) == (choices.engine, choices.language, choices.quality, choices.translate, choices.script)
+                        and run["status"] not in ("failed", "cancelled")), None)
                     run_id = match["id"] if match else await run_in_threadpool(store.rerun, note_id, choices)
             except ValidationError as exc:
                 raise HTTPException(422, "Unsupported language.") from exc
@@ -295,6 +362,8 @@ def create_app(config: Config | None = None) -> FastAPI:
             raise HTTPException(504, f"Transcription is still queued or running. Note ID: {note_id}")
         if run["status"] == "failed":
             raise HTTPException(422, run["error"] or "Transcription failed.")
+        if run["status"] == "cancelled":
+            raise HTTPException(409, "The Run was cancelled.")
 
         if kind == "json":
             return {"text": run["text"]}

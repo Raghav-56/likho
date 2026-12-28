@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import importlib.util
 import json
 import os
@@ -45,6 +46,8 @@ def parser() -> argparse.ArgumentParser:
     sub.add_parser("worker", help="Process queued notes.")
     sub.add_parser("bot", help="Run the Telegram adapter.")
     sub.add_parser("doctor", help="Check local prerequisites.")
+    password = sub.add_parser("password", help="Set the web sign-in password.")
+    password.add_argument("--file", type=Path, help="Read the password from a file.")
     return command
 
 
@@ -169,6 +172,19 @@ def main() -> int:
             from .telegram import serve_bot
 
             return serve_bot(config)
+        if arg.command == "password":
+            from .auth import MAX_PASSWORD_BYTES, Sessions
+
+            if arg.file:
+                with arg.file.open("r") as password_file:
+                    password = password_file.read(MAX_PASSWORD_BYTES + 2).rstrip("\r\n")
+            elif sys.stdin.isatty():
+                password = getpass.getpass("Likho password: ")
+            else:
+                password = sys.stdin.read(MAX_PASSWORD_BYTES + 2).rstrip("\r\n")
+            Sessions(Store(config)).set_password(password)
+            print("Password set. Existing browser sessions have ended.")
+            return 0
         if arg.command == "doctor":
             return doctor(config)
 
