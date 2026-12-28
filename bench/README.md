@@ -1,0 +1,103 @@
+# Likho speech benchmarks
+
+**Interim results.** On a four-core ARM host, start with Parakeet TDT v3 for English and Nemotron 3.5 for Hindi. Hinglish is harder, especially when speakers alternate languages mid-sentence. See [picks.json](picks.json) for the current choices and [models.json](models.json) for exact revisions. The [survey](research.md) covers model cards, licence terms, runtime support and script conversion.
+
+## Reading the results
+
+Error rates are percentages. Lower is better. A real-time factor (RTF) of 0.2 means 12 seconds to process a minute of speech after loading. Each measurement includes speech detection and decoding but excludes network transfers, file decoding, model loading and the GPU queue. We timed individual clips on a shared machine. These rates describe a warm worker, not a service-level guarantee.
+
+We sorted each device by error on conversational speech or whole support recordings. The clean and phone columns use the same 48 source clips per language. The phone version combines noise with compression. The conversation and support columns use separate recordings. OIWER accepts alternate spellings supplied by the Hindi annotators. Tail edits count changes needed to match the last 12 reference words after Roman conversion. A high count can reflect wrong words as well as missing audio.
+
+<!-- results:start -->
+
+### Indian and South Asian English
+
+| Model | Device | Clean WER / CER | Phone WER [95% CI] | Phone CER | Conversation WER | Phone RTF | Joined WER | Tail edits |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| parakeet | ARM | 14.2 / 5.8 | 17.1 [12.2, 22.1] | 8.6 | 6.6 [4.8, 8.7] | 0.069 | 22.0 | 3 |
+| tiny.en | ARM | 41.2 / 22.5 | 50.2 [40.4, 60.7] | 31.2 | 9.8 [7.2, 12.8] | 0.100 | 51.6 | 8 |
+| nemotron | ARM | 20.6 / 10.6 | 30.6 [24.4, 36.5] | 17.2 | 10.9 [8.9, 13.2] | 0.194 | 28.0 | 6 |
+
+### Hindi
+
+| Model | Device | Clean WER / CER | Phone WER [95% CI] | Phone CER | Conversation OIWER | Phone RTF | Joined WER | Tail edits |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| nemotron | ARM | 15.5 / 7.6 | 18.6 [15.0, 22.4] | 9.8 | 10.5 [8.6, 12.8] | 0.200 | 21.1 | 4 |
+| hi-tiny | ARM | 22.5 / 12.4 | 30.9 [25.9, 36.5] | 20.6 | 19.6 [14.3, 26.4] | 0.137 | 33.0 | 7 |
+
+### Hinglish
+
+Except for the original-script column, this table uses the shared Roman spelling rules.
+
+| Model | Device | Phone WER / CER, original scripts | Clean WER / CER | Phone WER [95% CI] | Phone CER | Whole notes, Roman WER | Phone RTF | Joined WER | Tail edits |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| nemotron | ARM | 65.9 / 66.8 | 61.8 / 44.2 | 63.8 [53.3, 74.1] | 44.3 | 36.3 [30.3, 42.5] | 0.209 | 67.2 | 5 |
+| hi-tiny | ARM | 105.4 / 104.7 | 110.5 / 88.9 | 104.1 [77.2, 136.9] | 83.7 | 37.8 [32.1, 44.0] | 0.198 | 108.4 | 11 |
+
+### CPU cost and controls
+
+| Model | Load, s | Peak RSS, MiB | Joined English RTF | Hindi RTF | Hinglish RTF | Control words |
+| --- | --- | --- | --- | --- | --- | --- |
+| hi-tiny | 0.26 | 358 | n/a | 0.119 | 0.155 | 0 |
+| nemotron | 4.39 | 1379 | 0.144 | 0.181 | 0.180 | 0 |
+| parakeet | 8.42 | 1587 | 0.069 | n/a | n/a | 0 |
+| tiny.en | 0.53 | 341 | 0.033 | n/a | n/a | 0 |
+
+<!-- results:end -->
+
+[results.json](results.json) contains timings, per-control word counts, both scripts' error rates and bootstrap ranges. Peak RSS covers the Python process, libraries, VAD and weights. Load time starts after importing faster-whisper, before initialising a model. We used local weights on CPU. GPU load figures can include downloads and imports, so we exclude them from the comparison.
+
+## Test sets
+
+[clips.tsv](clips.tsv) records source IDs, lengths and join order. The seed is 561228. All test recordings are public. The checkout contains no audio, references, speaker profiles or raw hypotheses.
+
+| Set | Selection and source | Licence |
+| --- | --- | --- |
+| English | 48 Common Voice 13 test clips, 46 speakers, from the [English mirror](https://huggingface.co/datasets/BinAlsadiq/common_voice_13_0_en_test). The accent label covers India, Pakistan and Sri Lanka. | CC0 |
+| Hindi | 48 clips sampled from [Google FLEURS hi_in test](https://huggingface.co/datasets/google/fleurs), using the raw sentence column. Different takes can repeat a sentence. | CC BY 4.0 |
+| Hinglish | 48 [MUCS 2021 Hindi-English test](https://www.openslr.org/104/) segments lasting 3 to 25 seconds with Latin and Devanagari letters. These are software tutorials. Several transcripts drift across segment boundaries. Treat absolute error here cautiously. | CC BY-SA 4.0 |
+| Conversation | 32 speakers each in Voice Arena Monsoon [Indian English](https://huggingface.co/datasets/VoiceArena/MonsoonASR-Open-ASR-leaderboard-en-IN) and [Hindi](https://huggingface.co/datasets/VoiceArena/MonsoonASR-Open-ASR-leaderboard-hi-IN). One clip per speaker, 3 to 24 seconds. English uses shard 0 of 4. Hindi uses its only shard. | CC BY 4.0 |
+| Whole support recordings | Eight WAV files each from HumynLabs [airline](https://huggingface.co/datasets/HumynLabs/airline-customersupport-Hinglish-audio), [banking](https://huggingface.co/datasets/HumynLabs/banking-customersupport-hinglish-audio) and [shopping](https://huggingface.co/datasets/HumynLabs/e-commerce-customersupport-hinglish-audio). We rendered the three supplied Roman prompts in mixed script. Speakers can depart from the prompt. IDs hash the source filenames to omit names. | CC BY 4.0 |
+
+The phone copies add white noise at 20 dB signal-to-noise ratio, then use FFmpeg libopus at 16 kbps mono in VoIP mode. We decoded to 16 kHz and stored lossless FLAC. This approximates a messaging app. It omits clipping, packet loss, reverberation and background voices. We joined the noisy clips with 500 ms pauses into notes of 132, 265 and 195 seconds respectively. Three durations of silence and Gaussian noise alone (5, 15 and 35 seconds) check the whole pipeline. VAD can reject these before the model sees them.
+
+## Scoring
+
+[score.py](score.py) applies Unicode NFKC and case folding. It removes apostrophes and format characters, maps decimal digits to ASCII, keeps letters, numbers and combining marks, and turns other characters into spaces. It collapses whitespace. It leaves spoken numbers and digit strings distinct. We divide the sum of Levenshtein edits by total reference words for WER and by non-space reference code points for CER. Insertions can push either rate above 100%.
+
+For mixed speech we also romanise both sides with uroman in Hindi mode. We collapse repeated Latin letters, map "mein" to "men" and fold a post-vowel "m" to "n" at the end or before d, t, k or g. The rules accept some common spelling variants and merge some distinct words. English loanwords such as "screen" and "स्क्रीन" can still differ. [Voice Arena's scorer](https://pypi.org/project/voi-oiwer/) compares each Hindi conversation to its supplied spelling alternatives, including Roman spellings. We keep that score separate.
+
+Each 95% interval uses the 2.5th and 97.5th percentiles of 2,000 clip resamples with replacement. Models use the same resampling indices. The intervals describe these clips. They do not cover a new speaker population, repeated prompts, alignment errors, training overlap or the uncertainty of a single joined note. Collabora lists FLEURS as training material without identifying the split.
+
+## Reproduce
+
+Use Python 3.12, FFmpeg with libopus, and a scratch directory outside the checkout. Review the [model list](models.json) and [licences](research.md) before fetching weights. Run these commands in this directory. Set DATA to the scratch directory first.
+
+```bash
+uv venv --python 3.12 "$DATA/v"
+source "$DATA/v/bin/activate"
+uv pip install -r requirements.txt
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
+bash fetch-data.sh
+python prepare.py "$DATA"
+python support.py "$DATA"
+python monsoon.py "$DATA"
+python pack.py "$DATA"
+python -m unittest test_score.py
+python fetch-models.py parakeet nemotron
+bash cpu.sh parakeet nemotron
+python score.py "$DATA" "$DATA"/cpu-{parakeet,nemotron}-1.json
+```
+
+To convert Collabora and Oriserve checkpoints, install torch 2.8.0 and transformers 4.57.3 in the benchmark environment before running [fetch-models.py](fetch-models.py). Run a single CPU process at nice 19 with two threads. Each checkpoint is a complete JSON file replaced after every item. Use a fresh directory if you change decoding or clip selection.
+
+For a separately approved GPU run, set KC to the kaggle-compute checkout, NOTEBOOK to a private notebook and LABEL to the approved queue job. Start with [smoke.py](smoke.py) and one public Common Voice MP3 uploaded as sample.mp3 together with cuda.py and picks.json. Use two T4s. The runner checks both cards and assigns one model per device. Keep Qwen in a separate session because its Transformers version differs.
+
+```bash
+export JOBS='[[["large-v3",1],["hi-apex",1]],[["turbo",1],["hi-prime",1]]]'
+bash kaggle.sh whisper
+export JOBS='[[["qwen17",1]],[["qwen06",1]]]'
+bash kaggle.sh qwen
+```
+
+After a failed run use RESUME_FILE with the prior checkpoint and a new result filename. Check the runner log for cancellation. Pass complete outputs to score.py once each, redirect to results.json, then run tables.py to refresh these tables.

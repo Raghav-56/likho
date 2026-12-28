@@ -1,4 +1,196 @@
 {
+  "cpu-hi-tiny-1": {
+    "model": {
+      "id": "collabora/whisper-tiny-hindi",
+      "revision": "a4201b88b9e5132b7fa0183ed81b67e40718b24e",
+      "license": "cc-by-4.0",
+      "groups": [
+        "hi",
+        "hinglish"
+      ]
+    },
+    "device": "cpu",
+    "beam": 1,
+    "load": 0.25986329931765795,
+    "peak_mib": 357.8125,
+    "controls": {
+      "none-silence-5": 0,
+      "none-noise-5": 0,
+      "none-silence-15": 0,
+      "none-noise-15": 0,
+      "none-silence-35": 0,
+      "none-noise-35": 0
+    },
+    "hi": {
+      "clean": {
+        "n": 48,
+        "wer": [
+          22.48,
+          17.64,
+          27.88
+        ],
+        "cer": [
+          12.37,
+          8.46,
+          17.04
+        ],
+        "roman_wer": [
+          20.85,
+          15.93,
+          26.49
+        ],
+        "roman_cer": [
+          10.95,
+          7.39,
+          15.53
+        ],
+        "rtf": 0.129
+      },
+      "phone": {
+        "n": 48,
+        "wer": [
+          30.85,
+          25.93,
+          36.49
+        ],
+        "cer": [
+          20.59,
+          14.54,
+          29.27
+        ],
+        "roman_wer": [
+          29.4,
+          24.4,
+          34.97
+        ],
+        "roman_cer": [
+          17.08,
+          12.16,
+          24.05
+        ],
+        "rtf": 0.1368
+      },
+      "joined": {
+        "wer": 33.02,
+        "roman_wer": 30.98,
+        "last12_edits": 7,
+        "seconds": 264.98,
+        "chunks": 11,
+        "rtf": 0.119
+      },
+      "monsoon": {
+        "oiwer": [
+          19.63,
+          14.27,
+          26.4
+        ],
+        "n": 32,
+        "wer": [
+          31.79,
+          25.62,
+          39.91
+        ],
+        "cer": [
+          21.79,
+          17.22,
+          27.62
+        ],
+        "roman_wer": [
+          27.42,
+          21.14,
+          35.62
+        ],
+        "roman_cer": [
+          14.11,
+          10.33,
+          19.01
+        ],
+        "rtf": 0.1549
+      }
+    },
+    "hinglish": {
+      "clean": {
+        "n": 48,
+        "wer": [
+          113.04,
+          82.35,
+          153.24
+        ],
+        "cer": [
+          110.08,
+          82.98,
+          144.42
+        ],
+        "roman_wer": [
+          110.54,
+          80.1,
+          150.56
+        ],
+        "roman_cer": [
+          88.89,
+          61.53,
+          123.47
+        ],
+        "rtf": 0.2124
+      },
+      "phone": {
+        "n": 48,
+        "wer": [
+          105.36,
+          78.24,
+          138.68
+        ],
+        "cer": [
+          104.73,
+          77.48,
+          137.95
+        ],
+        "roman_wer": [
+          104.11,
+          77.17,
+          136.88
+        ],
+        "roman_cer": [
+          83.68,
+          57.28,
+          114.75
+        ],
+        "rtf": 0.198
+      },
+      "joined": {
+        "wer": 110.09,
+        "roman_wer": 108.36,
+        "last12_edits": 11,
+        "seconds": 195.0,
+        "chunks": 7,
+        "rtf": 0.1554
+      },
+      "support": {
+        "n": 24,
+        "wer": [
+          40.75,
+          34.19,
+          47.53
+        ],
+        "cer": [
+          46.69,
+          40.74,
+          52.9
+        ],
+        "roman_wer": [
+          37.84,
+          32.07,
+          44.05
+        ],
+        "roman_cer": [
+          23.64,
+          19.82,
+          27.7
+        ],
+        "rtf": 0.1271
+      }
+    }
+  },
   "cpu-nemotron-1": {
     "model": {
       "id": "csukuangfj2/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-1120ms-int8-2026-06-11",
@@ -14,7 +206,7 @@
     "device": "cpu",
     "beam": 1,
     "load": 4.391573234461248,
-    "peak_mib": 1347.23828125,
+    "peak_mib": 1378.96875,
     "controls": {
       "none-silence-5": 0,
       "none-noise-5": 0,
@@ -377,6 +569,110 @@
           4.18
         ],
         "rtf": 0.083
+      }
+    }
+  },
+  "cpu-tiny.en-1": {
+    "model": {
+      "id": "Systran/faster-whisper-tiny.en",
+      "revision": "0d3d19a32d3338f10357c0889762bd8d64bbdeba",
+      "license": "mit",
+      "groups": [
+        "en"
+      ]
+    },
+    "device": "cpu",
+    "beam": 1,
+    "load": 0.5255478750914335,
+    "peak_mib": 340.625,
+    "controls": {
+      "none-silence-5": 0,
+      "none-noise-5": 0,
+      "none-silence-15": 0,
+      "none-noise-15": 0,
+      "none-silence-35": 0,
+      "none-noise-35": 0
+    },
+    "en": {
+      "clean": {
+        "n": 48,
+        "wer": [
+          41.23,
+          32.8,
+          50.63
+        ],
+        "cer": [
+          22.53,
+          17.11,
+          28.17
+        ],
+        "roman_wer": [
+          40.76,
+          32.15,
+          50.12
+        ],
+        "roman_cer": [
+          22.09,
+          16.79,
+          27.62
+        ],
+        "rtf": 0.1029
+      },
+      "phone": {
+        "n": 48,
+        "wer": [
+          50.24,
+          40.38,
+          60.67
+        ],
+        "cer": [
+          31.19,
+          24.6,
+          37.35
+        ],
+        "roman_wer": [
+          50.24,
+          40.38,
+          60.67
+        ],
+        "roman_cer": [
+          30.72,
+          24.07,
+          36.92
+        ],
+        "rtf": 0.0999
+      },
+      "joined": {
+        "wer": 51.61,
+        "roman_wer": 51.61,
+        "last12_edits": 8,
+        "seconds": 132.104,
+        "chunks": 4,
+        "rtf": 0.0326
+      },
+      "monsoon": {
+        "n": 32,
+        "wer": [
+          9.84,
+          7.16,
+          12.78
+        ],
+        "cer": [
+          4.96,
+          3.49,
+          6.57
+        ],
+        "roman_wer": [
+          9.72,
+          7.04,
+          12.66
+        ],
+        "roman_cer": [
+          4.85,
+          3.43,
+          6.49
+        ],
+        "rtf": 0.0673
       }
     }
   }

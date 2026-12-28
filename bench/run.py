@@ -1,7 +1,6 @@
-"""Run a single pinned CT2 model. Restarting skips completed clips."""
+"""Run a single pinned ASR model. Restarting skips completed clips."""
 import argparse
 import json
-import os
 import resource
 import time
 from pathlib import Path
@@ -83,7 +82,8 @@ def main():
             text.extend(s.text.strip() for s in segments)
         elapsed = time.perf_counter() - start
         result['rows'][name] = dict(text=' '.join(text), elapsed=elapsed, chunks=len(pieces))
-        result['peak_mib'] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+        result['peak_mib'] = max(peak, result.get('peak_mib', 0))
         save(output, result)
         if i % 12 == 0 or i == len(selected) - 1:
             print(args.key, i + 1, '/', len(selected), name, round(elapsed, 2), flush=True)
