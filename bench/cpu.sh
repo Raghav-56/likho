@@ -4,7 +4,7 @@ export OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=2 NUMEXPR_NUM_TH
 export HF_HUB_OFFLINE=1
 for key in "$@"; do
     case "$key" in
-        nemotron|parakeet) dir=$("$DATA/v/bin/python" -c "import json;print(json.load(open('models.json'))['$key']['id'].replace('/','_'))") ;;
+        nemotron|nemotron-auto|parakeet) dir=$("$DATA/v/bin/python" -c "import json;print(json.load(open('models.json'))['$key']['id'].replace('/','_'))") ;;
         hi-*) dir="ct-${key#hi-}" ;;
         *) dir="Systran_faster-whisper-$key" ;;
     esac

@@ -49,7 +49,7 @@ def main():
             net = NativeASR(args.key, spec)
     elif spec.get('runtime') == 'sherpa-onnx':
         from transducer import Transducer
-        net = Transducer(args.model_dir, args.key == 'nemotron')
+        net = Transducer(args.model_dir, args.key.startswith('nemotron'))
     else:
         net = WhisperModel(args.model_dir or spec['id'], revision=spec['revision'],
                            device=args.device, cpu_threads=2, num_workers=1,
@@ -73,6 +73,7 @@ def main():
         samples, rate = sf.read(audio / (name + '.flac'), dtype='float32')
         assert rate == 16000
         lang = 'en' if row['group'] == 'en' or spec['groups'] == ['en'] or spec['id'].startswith('Oriserve/') else 'hi'
+        lang = spec.get('language', lang)
         start = time.perf_counter()
         pieces = chunks(samples)
         text = []
