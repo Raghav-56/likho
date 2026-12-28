@@ -60,7 +60,7 @@ def main():
             continue
         samples, rate = sf.read(audio / (name + '.flac'), dtype='float32')
         assert rate == 16000
-        lang = 'en' if row['group'] == 'en' or spec['groups'] == ['en'] else 'hi'
+        lang = 'en' if row['group'] == 'en' or spec['groups'] == ['en'] or spec['id'].startswith('Oriserve/') else 'hi'
         start = time.perf_counter()
         pieces = chunks(samples)
         text = []
