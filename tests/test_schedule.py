@@ -21,7 +21,8 @@ def wait_for(probe, seconds=10):
 
 
 def test_local_run_finishes_while_gpu_lane_is_blocked(tmp_path):
-    config = Config(tmp_path, fake=True, kaggle_notebook="owner/private", poll_seconds=0.02)
+    config = Config(tmp_path, fake=True, kaggle_notebook="owner/private", poll_seconds=0.02,
+                    kaggle_batch_seconds=0)
     store = Store(config)
     _, _, best = upload(store, sample(), engine="kaggle", quality="best", urgency="now", preview=False)
     running = threading.Event()
@@ -120,3 +121,18 @@ def test_latest_safe_start_batches_waiting_runs_and_recovers_lane_error(tmp_path
         worker.stopping.set()
         lane.join(6)
         worker.close()
+
+
+def test_notes_shared_in_a_row_use_one_gpu_session(tmp_path):
+    from likho.queueing import batch_start
+
+    config = Config(directory=tmp_path, fake=True, kaggle_batch_seconds=20)
+
+    def note(arrived):
+        return {"route_engine": "fake", "route_quality": "best", "urgency": "now", "ready_at": arrived,
+                "due_at": arrived + 300, "duration_seconds": 30, "size_bytes": 1, "chunks_total": None,
+                "chunks_done": 0, "language": "hi", "route_variant": 0}
+
+    assert batch_start(config, [note(1000)], 1000) == 1020
+    assert batch_start(config, [note(1000), note(1015)], 1016) == 1035
+    assert batch_start(config, [note(1000), note(1030), note(1055)], 1056) == 1060

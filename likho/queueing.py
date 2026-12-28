@@ -4,6 +4,7 @@ from .config import Config
 
 URGENCY_SECONDS = {"now": 300, "hour": 3600, "day": 86400}
 GPU_SESSION_AUDIO_SECONDS = 2100
+GPU_NOW_LONGEST_WAIT = 60
 
 
 def gpu_lane(engine: str, quality: str) -> bool:
@@ -45,13 +46,15 @@ def batch_start(config: Config, rows: list[dict], now: float) -> float | None:
         return max(now, max(row["ready_at"] for row in rows))
     if config.kaggle_batch_seconds == 0:
         return max(now, min(row["ready_at"] for row in rows))
+    # Several notes shared together arrive seconds apart. A short wait lets them use one session.
+    urgent = [row["ready_at"] for row in rows if row["urgency"] == "now"]
+    first_now, last_now = min(urgent, default=now), max(urgent, default=now)
     latest_starts = []
     work = config.kaggle_setup_seconds
     for row in rows:
         work += remaining(config, row)
         if row["urgency"] == "now":
-            fake_wait = config.kaggle_batch_seconds if row["route_engine"] == "fake" else 0
-            target = row["ready_at"] + fake_wait
+            target = min(first_now + GPU_NOW_LONGEST_WAIT, last_now + config.kaggle_batch_seconds)
         else:
             target = row["due_at"] - work
         latest_starts.append(max(row["ready_at"], target))
