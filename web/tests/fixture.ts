@@ -1,7 +1,7 @@
 import { test as base, expect, type Page } from '@playwright/test';
 import { spawn } from 'node:child_process';
 
-export interface MockNote { id: string; filename: string; runs: string[][] }
+export interface MockNote { id: string; filename: string; runs: string[][]; edited: (string | null)[] }
 export interface MockState { notes: MockNote[]; uploads: number; pushes: [string, unknown][]; log: string[] }
 export class Likho {
   constructor(public page: Page, public url: string) {}

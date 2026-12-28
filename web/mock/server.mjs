@@ -42,7 +42,7 @@ function reset(options = {}) {
   S = {
     notes: new Map(), hashes: new Map(), sessions: S?.sessions ?? new Set(), streams: new Set(), settings: { ...DEFAULTS },
     down: false, worker: true, step: 0, uploadDelay: 0, loseReply: 0, uploads: 0, bad: '', summary: true, audio: new Map(),
-    gpu: { enabled: true, active: false, next_start_at: iso(25 * 60e3), hours_left_today: 1.5 }, pushes: [], log: [],
+    gpu: { enabled: true, active: false, next_start_at: iso(25 * 60e3), hours_left_today: 1.5 }, pushes: [], log: [], edits: [],
     ...options,
   };
 }
@@ -166,7 +166,10 @@ async function handle(req, res) {
     if (o.fill) fill(o.fill);
     if (o.gallery) gallery();
     if (o.tick) tick();
-    return send(200, { notes: [...S.notes.values()].map((n) => ({ id: n.id, filename: n.filename, runs: n.transcripts.map((t) => [t.quality, t.urgency, t.language, t.script, t.status]) })), uploads: S.uploads, pushes: S.pushes, log: S.log });
+    if (o.drop) for (const s of S.streams) s.end();
+    // Edits made in another browser: [[position in the list, text]].
+    for (const [index, text] of o.touch ?? []) { const n = [...S.notes.values()][index]; n.transcripts[0].edited_text = text; changed(n); }
+    return send(200, { notes: [...S.notes.values()].map((n) => ({ id: n.id, filename: n.filename, edited: n.transcripts.map((t) => t.edited_text), runs: n.transcripts.map((t) => [t.quality, t.urgency, t.language, t.script, t.status]) })), uploads: S.uploads, pushes: S.pushes, log: S.log });
   }
   if (S.down) return req.socket.destroy();
   if (p === '/share' && req.method === 'POST') { await body(req); res.writeHead(303, { Location: '/send?share=missed' }); return res.end(); }
@@ -190,7 +193,7 @@ async function handle(req, res) {
       return send(204, null, { 'Set-Cookie': `likho=${id}; HttpOnly; Path=/; SameSite=Lax` });
     }
     if (!inside) return send(401, { detail: 'Sign in.' });
-    if (req.method === 'DELETE') { if (url.searchParams.has('all')) S.sessions.clear(); else S.sessions.delete(sid); return send(204, null); }
+    if (req.method === 'DELETE') { if (url.searchParams.has('all')) S.sessions.clear(); else S.sessions.delete(sid); for (const s of S.streams) if (!S.sessions.has(s.sid)) s.end(); return send(204, null); }
     return send(200, { signed_in: true });
   }
   if (!inside) { if (req.method === 'POST') await body(req); return send(401, { detail: 'Sign in.' }); }
@@ -210,6 +213,7 @@ async function handle(req, res) {
   if (p === '/api/events') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
     res.write(': connected\n\n');
+    res.sid = sid;
     S.streams.add(res);
     return req.on('close', () => S.streams.delete(res));
   }
@@ -251,6 +255,7 @@ async function handle(req, res) {
   const note = S.notes.get(id);
   if (!note) return send(404, { detail: 'Note not found.' });
   if (!what) {
+    if (req.method === 'DELETE' && S.noDelete) return send(503, { detail: 'Not now.' });
     if (req.method === 'DELETE') { S.notes.delete(id); S.log.push(`delete ${id}`); changed(note, 'deleted'); return send(204, null); }
     return send(200, note);
   }
@@ -266,7 +271,13 @@ async function handle(req, res) {
     return send(202, note);
   }
   const run = note.transcripts.find((t) => t.id === sub);
-  if (what === 'transcripts') { run.edited_text = JSON.parse(await body(req)).text; changed(note); return send(200, note); }
+  if (what === 'transcripts') {
+    const { text } = JSON.parse(await body(req));
+    // edits: [{ match, delay, fail }] makes one text slow or refused.
+    const rule = S.edits.find((e) => text?.includes(e.match));
+    if (rule?.delay) await new Promise((r) => setTimeout(r, rule.delay));
+    if (rule?.fail) return send(503, { detail: 'Not now.' });
+    run.edited_text = text; changed(note); return send(200, note); }
   if (what === 'runs' && verb !== 'cancel') {
     const { script } = await (req.change = body(req).then(JSON.parse));
     if (script) {

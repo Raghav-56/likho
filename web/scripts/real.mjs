@@ -1,4 +1,4 @@
-import { chromium, expect } from '@playwright/test';
+import { chromium, expect, request } from '@playwright/test';
 const { URL: base, AUDIO, WIDTH, OUT, CHROMIUM } = process.env;
 const wide = +WIDTH >= 960;
 const browser = await chromium.launch({ executablePath: CHROMIUM || undefined, env: { ...process.env, DBUS_SESSION_BUS_ADDRESS: 'disabled:' }, args: ['--autoplay-policy=no-user-gesture-required'] });
@@ -124,6 +124,27 @@ await step('settings and push key', async () => {
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   const key = await page.evaluate(() => fetch('/api/push/key').then((r) => r.json()));
   expect(atob(key.key.replace(/-/g, '+').replace(/_/g, '/')).length).toBe(65);
+});
+await step('another browser ends every session: saved text goes here too', async () => {
+  await page.goto(base);
+  await expect(page.locator('.row').first()).toBeVisible();
+  await page.waitForTimeout(2500); // until the list has been saved for reading offline
+  const other = await request.newContext({ baseURL: base, extraHTTPHeaders: { Origin: base } });
+  expect((await other.post('/api/session', { data: { password: 'web-test-password' } })).status()).toBe(204);
+  expect((await other.delete('/api/session?all=true')).status()).toBe(204);
+  await other.dispose();
+  await expect(page.getByLabel('Password')).toBeVisible({ timeout: 25_000 });
+  const saved = await page.evaluate(() => new Promise((resolve) => {
+    const open = indexedDB.open('likho');
+    open.onsuccess = () => {
+      const keys = open.result.transaction('cache').objectStore('cache').getAllKeys();
+      keys.onsuccess = () => { open.result.close(); resolve(keys.result); };
+    };
+  }));
+  expect(saved).not.toContain('notes');
+  await signIn('web-test-password');
+  await expect(page.locator('.row').first()).toBeVisible();
+  await page.goto(`${base}/settings`);
 });
 await step('sign out everywhere, share, sign in, send', async () => {
   await page.getByRole('button', { name: 'All browsers' }).click();

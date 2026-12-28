@@ -344,5 +344,5 @@ test('saves the usual choices and signs out everywhere, keeping unsent audio', a
       all.onsuccess = () => resolve(all.result);
     };
   }));
-  expect(cached).toEqual([]);
+  expect(cached).toEqual(['signed-out']);
 });
