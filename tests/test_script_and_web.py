@@ -105,3 +105,27 @@ def test_web_app_files_and_short_list(config, tmp_path, monkeypatch):
 
 def test_cli_takes_urgency():
     assert cli.parser().parse_args(["send", "a.ogg", "--urgency", "day", "--quality", "best"]).urgency == "day"
+
+
+@pytest.mark.parametrize("heard, expected", [
+    (["en", "en", "en"], "en"), (["en", "hi", "en"], "en"), (["en", "hi"], "hi"), (["hi"], "hi"),
+    ([None, None], "auto"),
+])
+def test_unset_language_is_decided_from_the_opening(config, tmp_path, heard, expected):
+    from likho.audio import decode
+    from likho.recognition import EngineError, Result
+
+    source = tmp_path / "source.wav"
+    source.write_bytes(sample(24 * len(heard)))
+    audio = decode(source, tmp_path / "audio.wav", 10_800)
+    worker = Worker(Store(config))
+    answers = iter(heard)
+    worker.detector.transcribe = lambda samples, job, model: Result(next(answers))
+    assert worker._language(audio, {"id": "x", "language": "auto"}) == expected
+
+    def broken(samples, job, model):
+        raise EngineError("stopped")
+
+    worker.detector.transcribe = broken
+    assert worker._language(audio, {"id": "x", "language": "auto"}) == "auto"
+    worker.close()

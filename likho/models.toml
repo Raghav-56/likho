@@ -66,9 +66,18 @@ compute_type = "float16"
 beam_size = 1
 realtime_factor = 0.32
 
+[models.tiny-language-id]
+id = "Systran/faster-whisper-tiny"
+revision = "d90ca5fe260221311c53c58e660288d3deb8d356"
+runtime = "language-id"
+
+# Decides between the English and Hindi picks when the language is not given.
+[language-id.auto]
+quick = "tiny-language-id"
+
 [picks.auto]
-quick = "base"
-better = "small"
+quick = "nemotron"
+better = "nemotron"
 best = "qwen"
 
 [picks.en]

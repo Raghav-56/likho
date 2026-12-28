@@ -22,6 +22,7 @@ from .recognition import EngineError, Result, invalid_output
 from .store import LeaseLost, Store
 
 LOG = logging.getLogger(__name__)
+LANGUAGE_WINDOWS = 3
 
 
 class Worker:
@@ -31,6 +32,7 @@ class Worker:
         self.config = store.config
         self.stopping = stopping or Event()
         self.local = LocalEngine(self.config, self.stopping)
+        self.detector = LocalEngine(self.config, self.stopping)
         self.fake = FakeEngine(self.config, self.stopping)
         self.client = http_client or httpx.Client(timeout=httpx.Timeout(90, connect=10))
         self.http = HttpEngine(self.config, self.client)
@@ -38,6 +40,7 @@ class Worker:
 
     def close(self) -> None:
         self.local.close()
+        self.detector.close()
         self.client.close()
 
     @contextmanager
@@ -86,6 +89,7 @@ class Worker:
     def tick(self, *, gpu: bool | None = None) -> bool:
         if gpu is not True:
             self.local.unload_if_idle()
+            self.detector.unload_if_idle()
         if gpu is not False and (jobs := self.store.claim(gpu=True)):
             from .kaggle import KaggleBatch
 
@@ -122,6 +126,8 @@ class Worker:
 
             model = None
             if engine == "local":
+                if job["language"] == "auto":
+                    job["language"] = self._language(audio, job)
                 quality = "better" if job["route_quality"] == "best" else job["route_quality"]
                 select = self.config.fallback_model if job["route_variant"] else self.config.model
                 model = select(quality, job["language"])
@@ -148,6 +154,22 @@ class Worker:
                 result = Result() if audio.quiet(window) else self._transcribe(audio.read(window), job, model)
                 self.checkpoint(job, windows, results, index, result)
             self.complete(job, results)
+
+    def _language(self, audio: Audio, job: dict) -> str:
+        model = self.config.detector()
+        windows = audio.windows(overlap=False)
+        heard = [window for window in windows if not audio.quiet(window)][:LANGUAGE_WINDOWS]
+        if not model or not heard:
+            return "auto"
+        try:
+            votes = [self.detector.transcribe(audio.read(window), job | {"translate": False}, model).language
+                     for window in heard]
+        except EngineError as exc:
+            LOG.warning("Could not detect the language of job %s: %s", job["id"], exc)
+            return "auto"
+        # A tie goes to Hindi, whose model also copes with English words.
+        hindi, english = votes.count("hi"), votes.count("en")
+        return "en" if english > hindi else "hi" if hindi else "auto"
 
     def prepare(self, job: dict, audio: Audio, windows: list[Window],
                 model_id: str, revision: str, *, gpu: bool = False) -> dict[int, Result]:

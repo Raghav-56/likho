@@ -16,7 +16,7 @@ import numpy as np
 
 from .audio import RATE
 from .config import Config, Model
-from .recognition import Cue, EngineError, Result, transcribe_whisper, whisper_language
+from .recognition import Cue, EngineError, Result, detect_language, transcribe_whisper, whisper_language
 from .transducer import Transducer
 
 LOG = logging.getLogger(__name__)
@@ -43,14 +43,14 @@ def _local_model(pipe, spec: Model, threads: int, parent: int) -> None:
     try:
         if spec.runtime in ("sherpa-streaming", "sherpa-offline"):
             decode = Transducer(spec, threads).transcribe
-        elif spec.runtime == "faster-whisper":
+        elif spec.runtime in ("faster-whisper", "language-id"):
             from functools import partial
 
             from faster_whisper import WhisperModel
 
             whisper = WhisperModel(spec.path or spec.id, revision=spec.revision, device="cpu",
                                    cpu_threads=threads, compute_type=spec.compute_type, num_workers=1)
-            decode = partial(transcribe_whisper, whisper)
+            decode = partial(detect_language if spec.runtime == "language-id" else transcribe_whisper, whisper)
         else:
             raise ValueError("This model requires GPU inference.")
         pipe.send(("ready", None))

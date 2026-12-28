@@ -162,6 +162,9 @@ class Config:
     def model(self, quality: Quality, language: Language = "auto") -> Model:
         return self._select_model("picks", quality, language)
 
+    def detector(self) -> Model | None:
+        return self._select_model("language-id", "quick", "auto")
+
     def fallback_model(self, quality: Quality, language: Language = "auto") -> Model | None:
         return self._select_model("fallbacks", quality, language)
 
@@ -169,7 +172,7 @@ class Config:
         with self.model_file.open("rb") as source:
             table = tomllib.load(source)
         if "models" in table:
-            catalog = table[kind]
+            catalog = table.get(kind, {})
             key = catalog.get(language, {}).get(quality, catalog.get("auto", {}).get(quality))
             if key is None:
                 return None

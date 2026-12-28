@@ -78,6 +78,17 @@ def transcribe_whisper(model, samples, *, language: str | None, beam_size: int,
     return result
 
 
+def detect_language(model, samples, **options) -> Result:
+    """Tell English from Hindi. Hinglish counts as Hindi, and Whisper often calls spoken Hindi Urdu."""
+    _, _, scores = model.detect_language(samples)
+    scores = dict(scores)
+    hindi = scores.pop("hi", 0) + scores.pop("ur", 0)
+    best = max(scores, key=scores.get)
+    if hindi >= scores[best]:
+        return Result("hi")
+    return Result("en" if best == "en" else None)
+
+
 def speech_span(samples) -> tuple[int, int] | None:
     from faster_whisper.vad import VadOptions, get_speech_timestamps
 
