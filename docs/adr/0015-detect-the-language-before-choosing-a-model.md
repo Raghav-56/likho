@@ -1,4 +1,4 @@
-# 0015. Detect the language before choosing a CPU model
+# 0015. Detect the language first
 
 Status: Accepted on 2026-12-29.
 
@@ -16,4 +16,4 @@ On 379 public clips, Whisper tiny told English from Hindi and Hinglish 356 times
 
 ## Consequences
 
-A note that opens in one language and moves to another is written by one model. Saying `hinglish` avoids the guess. Best does not use this step, because Qwen handled all three without being told.
+A note that opens in one language and moves to another is written by one model. Saying `hinglish` avoids the guess. Best uses the same step and tells Qwen the answer. Left alone, Qwen guesses for every window, and one window of an English test note came back in Hindi letters. Naming the language did not make it worse on 87 clips: 2.8% against 3.0% for English, 20.1% against 20.4% for Hindi, and 9.3% both ways for Hinglish.

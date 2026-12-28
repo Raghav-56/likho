@@ -75,6 +75,8 @@ class KaggleBatch:
                         if not model or not model.translation:
                             raise EngineError("The Kaggle model cannot translate this language.", retry=False)
                     audio = self.worker.decode_job(job, work / f"{job['id']}.wav")
+                    if job["language"] == "auto":
+                        job["language"] = self.worker.language(audio, job)
                     words = model.runtime == "faster-whisper"
                     windows = audio.windows(overlap=words, seconds=24 if words else 12)
                     results = self.worker.prepare(job, audio, windows, model.id, model.revision, gpu=True)

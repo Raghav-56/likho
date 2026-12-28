@@ -10,7 +10,7 @@ import time
 from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
-from threading import Event, Thread
+from threading import Event, Lock, Thread
 
 import httpx
 
@@ -33,6 +33,7 @@ class Worker:
         self.stopping = stopping or Event()
         self.local = LocalEngine(self.config, self.stopping)
         self.detector = LocalEngine(self.config, self.stopping)
+        self.detecting = Lock()  # Both lanes use the one detector.
         self.fake = FakeEngine(self.config, self.stopping)
         self.client = http_client or httpx.Client(timeout=httpx.Timeout(90, connect=10))
         self.http = HttpEngine(self.config, self.client)
@@ -89,7 +90,11 @@ class Worker:
     def tick(self, *, gpu: bool | None = None) -> bool:
         if gpu is not True:
             self.local.unload_if_idle()
-            self.detector.unload_if_idle()
+            if self.detecting.acquire(blocking=False):
+                try:
+                    self.detector.unload_if_idle()
+                finally:
+                    self.detecting.release()
         if gpu is not False and (jobs := self.store.claim(gpu=True)):
             from .kaggle import KaggleBatch
 
@@ -127,7 +132,7 @@ class Worker:
             model = None
             if engine == "local":
                 if job["language"] == "auto":
-                    job["language"] = self._language(audio, job)
+                    job["language"] = self.language(audio, job)
                 quality = "better" if job["route_quality"] == "best" else job["route_quality"]
                 select = self.config.fallback_model if job["route_variant"] else self.config.model
                 model = select(quality, job["language"])
@@ -155,15 +160,16 @@ class Worker:
                 self.checkpoint(job, windows, results, index, result)
             self.complete(job, results)
 
-    def _language(self, audio: Audio, job: dict) -> str:
+    def language(self, audio: Audio, job: dict) -> str:
         model = self.config.detector()
         windows = audio.windows(overlap=False)
         heard = [window for window in windows if not audio.quiet(window)][:LANGUAGE_WINDOWS]
         if not model or not heard:
             return "auto"
         try:
-            votes = [self.detector.transcribe(audio.read(window), job | {"translate": False}, model).language
-                     for window in heard]
+            with self.detecting:
+                votes = [self.detector.transcribe(audio.read(window), job | {"translate": False}, model).language
+                         for window in heard]
         except EngineError as exc:
             LOG.warning("Could not detect the language of job %s: %s", job["id"], exc)
             return "auto"

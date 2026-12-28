@@ -123,13 +123,13 @@ def test_unset_language_is_decided_from_the_opening(config, tmp_path, heard, exp
     worker = Worker(Store(config))
     answers = iter(heard)
     worker.detector.transcribe = lambda samples, job, model: Result(next(answers))
-    assert worker._language(audio, {"id": "x", "language": "auto"}) == expected
+    assert worker.language(audio, {"id": "x", "language": "auto"}) == expected
 
     def broken(samples, job, model):
         raise EngineError("stopped")
 
     worker.detector.transcribe = broken
-    assert worker._language(audio, {"id": "x", "language": "auto"}) == "auto"
+    assert worker.language(audio, {"id": "x", "language": "auto"}) == "auto"
     worker.close()
 
 
