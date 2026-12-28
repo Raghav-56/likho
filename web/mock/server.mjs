@@ -110,7 +110,7 @@ function fill(count) {
     const run = makeRun({ ...DEFAULTS }, { created_at });
     finish(run, i);
     run.finished_at = created_at;
-    makeNote(`PTT-2026122${i % 9}-WA${String(i).padStart(4, '0')}.opus`, [run], { created_at, duration_seconds: 20 + (i * 37) % 400 });
+    makeNote(`PTT-2026111${i % 9}-WA${String(i).padStart(4, '0')}.opus`, [run], { created_at, duration_seconds: 20 + (i * 37) % 400 });
   }
 }
 /** One note in every state the contract has. */
@@ -127,7 +127,7 @@ function gallery() {
   makeNote('PTT-20261228-WA0005.opus', [makeRun(DEFAULTS, { ...at(96), status: 'cancelled' })], at(96));
   makeNote('PTT-20261228-WA0004.opus', [done(best, 97, { fallback_reason: 'The Kaggle session did not start in time.', actual_engine: 'local' }, 2)], at(97));
   const two = [done(DEFAULTS, 99, {}, 0), done(best, 98, {}, 0)];
-  two[1].segments = two[1].segments.map((s, i) => (i === 1 ? { ...s, text: s.text.replace('दोपहर ढाई', 'दोपहर तीन') } : s));
+  two[1].segments = two[1].segments.map((s) => ({ ...s, text: s.text.replace('दोपहर ढाई', 'दोपहर तीन') }));
   two[1].text = two[1].segments.map((s) => s.text).join(' ');
   makeNote('A very long name that someone gave to a recording of the residents association annual general meeting 2026 final version.m4a', two, at(98));
   const long = makeRun(best, at(100)); finish(long, 0, 1200);

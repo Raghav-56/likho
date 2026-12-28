@@ -59,7 +59,7 @@ export async function startRecording() {
     if (!data.size) return;
     writing = writing
       .then(() => tx('chunks', 'readwrite', (s) => s.add({ recording: id, name, type: mine.mimeType, blob: data })))
-      .catch(() => { if (mine.state !== 'inactive') mine.stop(); say('This phone is out of room, so recording stopped.'); });
+      .catch(() => { if (mine.state !== 'inactive') mine.stop(); say('This device is out of room, so recording stopped.'); });
   };
 
   const context = new AudioContext();

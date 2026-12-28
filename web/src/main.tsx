@@ -1,5 +1,5 @@
 import { render } from 'preact';
-import '@fontsource-variable/anek-devanagari/wght.css';
+import './fonts.css';
 import './styles.css';
 import { App } from './app';
 import { recoverRecordings } from './recorder';

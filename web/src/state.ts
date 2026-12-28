@@ -244,7 +244,7 @@ export async function add(files: { blob: Blob; name?: string }[], from: OutboxIt
     void navigator.storage?.persist?.();
   } catch (error) {
     say((error as DOMException).name === 'QuotaExceededError'
-      ? 'This phone has no room for that. Free some space and add it again.'
+      ? 'This device has no room for that. Free some space and add it again.'
       : 'This browser could not save the audio. Add it again.');
   }
   await reloadOutbox();

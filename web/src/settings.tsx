@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Download } from 'lucide-preact';
 import { api } from './api';
-import { plural } from './format';
+import { DEVICE, plural } from './format';
 import { install, installer } from './install';
 import { push, readPush, turnOff, turnOn } from './push';
 import { complain, outbox, pickChoices, rememberChoices, say, settings, signOut } from './state';
@@ -76,7 +76,7 @@ export function SettingsPage() {
         <Sheet title={leaving === 'all' ? 'Sign out of all browsers?' : 'Sign out of this browser?'} onClose={() => setLeaving(null)}>
           <p>
             Text saved here for reading offline is removed. Your notes stay in Likho.
-            {waiting > 0 && ` ${plural(waiting, 'voice note')} not sent yet will stay on this phone.`}
+            {waiting > 0 && ` ${plural(waiting, 'voice note')} not sent yet will stay on this ${DEVICE}.`}
           </p>
           <button class="button primary" onClick={() => void leave()}>Sign out</button>
         </Sheet>

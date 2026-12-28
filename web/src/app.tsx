@@ -68,7 +68,7 @@ export function App() {
     <>
       <Header home={home} />
       {wide.value
-        ? <main class="wide"><div class="side-list"><List current={id} /></div><div class="pane">{page}</div></main>
+        ? <main class="wide"><div class="side-list"><List current={id} composing={!id && route !== '/settings'} /></div><div class="pane">{page}</div></main>
         : <main class={home ? 'with-dock' : id ? 'with-player' : ''}>{home ? <List current="" /> : page}</main>}
       {home && !wide.value && <Dock />}
       <Toast />

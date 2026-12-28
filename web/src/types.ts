@@ -20,6 +20,7 @@ export interface Transcript extends Choices {
   engine: string;
   actual_engine: string | null;
   detected_language: string | null;
+  requested_script?: Script;
   due_at: string | null;
   estimated_ready_at: string | null;
   queue_position: number | null;

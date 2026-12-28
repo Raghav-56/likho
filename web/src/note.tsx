@@ -5,11 +5,11 @@ import { api, reachable } from './api';
 import { cacheGet, cachePut, tx } from './db';
 import { align } from './diff';
 import {
-  day, describe, DEVANAGARI, LANGUAGE, latest, length, open, QUALITY, SCRIPT, shown, textOf, time, URGENCY,
+  day, describe, DEVANAGARI, DEVICE, LANGUAGE, latest, length, open, QUALITY, SCRIPT, shown, textOf, time, URGENCY,
 } from './format';
 import { back } from './router';
 import { complain, deleteNote, isFull, keep, lastChoices, loadNote, notes, say } from './state';
-import type { Choices, Note, Segment, Transcript, Urgency } from './types';
+import type { Choices, Language, Note, Segment, Transcript, Urgency } from './types';
 import { ChoiceFields, Hanging, Sheet, State } from './ui';
 
 // ---- player
@@ -158,7 +158,7 @@ function Editor({ note, transcript, done }: { note: Note; transcript: Transcript
       }} />
       <div class="editor-bar">
         <span role="status">
-          {{ '': 'Saves as you type', saving: 'Saving', saved: 'Saved', kept: 'Kept on this phone until Likho can be reached' }[state]}
+          {{ '': 'Saves as you type', saving: 'Saving', saved: 'Saved', kept: `Kept on this ${DEVICE} until Likho can be reached` }[state]}
         </span>
         <button class="button primary" onClick={() => { void save(); done(); }}><Check aria-hidden="true" /> Done</button>
       </div>
@@ -179,7 +179,9 @@ function Compare({ a, b, play }: { a: Transcript; b: Transcript; play: (at: numb
         {sameScript ? 'Words that differ are marked.' : 'These use different letters, so differences are not marked.'}
         {(a.edited_text ?? b.edited_text) !== null && ' Your edits are left out.'}
       </p>
-      {rows.map((row) => (
+      {rows.map((row) => sameScript && [...row.a, ...row.b].every((w) => !w.changed) ? (
+        <p class="compare-same" key={row.start} lang={DEVANAGARI.test(a.text) ? 'hi' : undefined}>{row.a.map((w) => w.text).join(' ')}</p>
+      ) : (
         <div class="compare-row" key={row.start}>
           <button class="stamp" onClick={() => play(row.start)} aria-label={`Play from ${length(row.start)}`}>{length(row.start)}</button>
           {[row.a, row.b].map((side, i) => (
@@ -212,6 +214,9 @@ const hindi = (t: Transcript) =>
 const versionName = (t: Transcript) =>
   `${QUALITY[t.quality]}${t.is_preview ? ' preview' : ''}${hindi(t) ? `, ${SCRIPT[scriptOf(t)]}` : ''}`;
 
+const spoken = (t: Transcript) =>
+  LANGUAGE[(t.language === 'auto' ? t.detected_language : t.language) as Language] ?? t.detected_language ?? '';
+
 function Origin({ t, waitingFor }: { t: Transcript; waitingFor?: Transcript }) {
   if (t.fallback_reason) {
     return (
@@ -225,12 +230,14 @@ function Origin({ t, waitingFor }: { t: Transcript; waitingFor?: Transcript }) {
     return (
       <p class="warn">
         <CircleAlert aria-hidden="true" />
-        <span><strong>Quick preview.</strong> {waitingFor ? `The ${QUALITY[waitingFor.quality]} version will replace it.` : 'Expect more mistakes than in the other versions.'}</span>
+        <span><strong>Quick preview.</strong> {waitingFor ? `The ${QUALITY[waitingFor.quality]} version will replace it. ${whenReady(waitingFor)}` : 'Expect more mistakes than in the other versions.'}</span>
       </p>
     );
   }
   return null;
 }
+
+const whenReady = (t: Transcript) => { const s = describe(t); return s ? `${s.text}. ${s.detail ? `${s.detail}.` : ''}` : ''; };
 
 async function copy(text: string, partial: boolean) {
   try {
@@ -272,7 +279,7 @@ export function NotePage({ id }: { id: string }) {
   if (!note) {
     return (
       <div class="note empty">
-        <h1 tabIndex={-1}>{state === 'loading' ? 'Opening the note' : state === 'gone' ? 'This note was deleted' : 'This note is not on this phone'}</h1>
+        <h1 tabIndex={-1}>{state === 'loading' ? 'Opening the note' : state === 'gone' ? 'This note was deleted' : `This note is not on this ${DEVICE}`}</h1>
         {state === 'offline' && <p>It opens when Likho can be reached.</p>}
         {state !== 'loading' && <a class="button" href="/">See all notes</a>}
       </div>
@@ -320,16 +327,12 @@ export function NotePage({ id }: { id: string }) {
   };
   const guard = (work: () => void) => () => {
     if (whole) work();
-    else say('Only the start of this text is on this phone. Connect to get all of it.');
+    else say(`Only the start of this text is on this ${DEVICE}. Connect to get all of it.`);
   };
 
-  return (
-    <article class="note">
-      <header class="note-head">
-        <h1 tabIndex={-1}>{day(note.created_at)}, {time(note.created_at)}</h1>
-        <p class="sub"><span class="name" title={note.filename}>{note.filename}</span></p>
-      </header>
-
+  // Text comes first. What is still being written sits under it, or on its own while there is none.
+  const runs = (
+    <>
       {active.map((t) => (
         <section class="panel run" key={t.id} aria-label={`${QUALITY[t.quality]} version`}>
           <State progress={describe(t)!} />
@@ -349,10 +352,21 @@ export function NotePage({ id }: { id: string }) {
         <section class="panel run" aria-label="Last try">
           <State progress={describe(troubled)!} />
           <button class="button" disabled={busy} onClick={() => void again({
-            language: troubled.language, quality: troubled.quality, script: troubled.script, urgency: troubled.urgency,
+            language: troubled.language, quality: troubled.quality, script: troubled.requested_script ?? troubled.script, urgency: troubled.urgency,
           }, 'Trying again')}><Redo2 aria-hidden="true" /> {troubled.status === 'failed' ? 'Try again' : 'Start again'}</button>
         </section>
       )}
+    </>
+  );
+
+  return (
+    <article class="note">
+      <header class="note-head">
+        <h1 tabIndex={-1}>{day(note.created_at)}, {time(note.created_at)}</h1>
+        <p class="sub"><span class="name" title={note.filename}>{note.filename}</span></p>
+      </header>
+
+      {!text && runs}
 
       {pick && text && !editing && (
         <div class="tools">
@@ -365,7 +379,7 @@ export function NotePage({ id }: { id: string }) {
 
       {pick && text && <Origin t={pick} waitingFor={active[0]} />}
       {pick && text && !editing && !other && hindi(pick) && pick.status === 'done' && (
-        <Hanging label="Hindi letters" options={{ devanagari: SCRIPT.devanagari, roman: SCRIPT.roman }}
+        <Hanging quiet label="Hindi letters" options={{ devanagari: SCRIPT.devanagari, roman: SCRIPT.roman }}
           value={scriptOf(pick) as 'devanagari' | 'roman'} onChange={setScript} />
       )}
 
@@ -385,11 +399,13 @@ export function NotePage({ id }: { id: string }) {
           {(pick.edited_text === null || original) && pick.segments.length
             ? <Timed segments={pick.segments} play={play} />
             : <Plain text={original ? pick.text : text} />}
-          {!whole && <p class="hint">{state === 'offline' ? 'Only the start of this text is on this phone.' : 'Loading the rest'}</p>}
+          {!whole && <p class="hint">{state === 'offline' ? `Only the start of this text is on this ${DEVICE}.` : 'Loading the rest'}</p>}
           {pick.translation && <section class="translation"><h2>English translation</h2><Plain text={pick.translation} /></section>}
         </>
         : pick?.status === 'done' ? <p class="none">No speech was found in this recording.</p>
         : null}
+
+      {text && !editing && runs}
 
       {!editing && (
         <section class="versions" aria-labelledby="versions">
@@ -405,7 +421,7 @@ export function NotePage({ id }: { id: string }) {
                       <strong>{versionName(t)}</strong>
                       <span class="sub">
                         <span>{time(t.finished_at ?? t.created_at)}</span>
-                        <span>{LANGUAGE[t.language] === LANGUAGE.auto ? 'Language detected' : LANGUAGE[t.language]}</span>
+                        {spoken(t) && <span>{spoken(t)}</span>}
                         {t.fallback_reason && <span>Fallback</span>}
                         {t.edited_text !== null && <span>Edited</span>}
                       </span>
@@ -421,7 +437,7 @@ export function NotePage({ id }: { id: string }) {
           </>}
           <div class="actions">
             <button class="button" onClick={() => {
-              setChoices(run ? { language: run.language, quality: run.quality, script: run.script, urgency: run.urgency } : lastChoices());
+              setChoices(run ? { language: run.language, quality: run.quality, script: run.requested_script ?? run.script, urgency: run.urgency } : lastChoices());
               setSheet('again');
             }}><Redo2 aria-hidden="true" /> Write it again</button>
             {!text && <button class="button" onClick={() => { deleteNote(note); back(); }}><Trash2 aria-hidden="true" /> Delete</button>}

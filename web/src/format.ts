@@ -8,6 +8,8 @@ export const LANGUAGE: Record<Language, string> = {
 };
 export const SCRIPT: Record<Script, string> = { auto: 'As spoken', devanagari: 'देवनागरी', roman: 'Roman' };
 
+export const DEVICE = matchMedia('(pointer: coarse)').matches ? 'phone' : 'computer';
+
 const DAY = 86_400_000;
 const midnight = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
 const timeOnly = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });

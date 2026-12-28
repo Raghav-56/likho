@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import { Download, Mic, Search, X } from 'lucide-preact';
 import { reachable } from './api';
 import { batch, FileButton, PhoneItem, staged } from './compose';
-import { day, describe, DEVANAGARI, latest, length, plural, shown, textOf, time } from './format';
+import { day, describe, DEVICE, DEVANAGARI, latest, length, plural, shown, textOf, time } from './format';
 import { install, installed, installer } from './install';
 import { go } from './router';
 import { found, listed, loaded, loadMore, more, ordered, outbox, query, search, unfinished, workerDown } from './state';
@@ -42,13 +42,14 @@ function row(note: Note, current: boolean): VNode {
   return made;
 }
 
-function OnThisPhone() {
-  const items = outbox.value;
+function OnThisPhone({ composing }: { composing: boolean }) {
+  // The sending form beside the list already shows the ones it is about to send.
+  const items = composing ? outbox.value.filter((i) => i.state !== 'staged' && !batch.value.includes(i.id)) : outbox.value;
   if (!items.length) return null;
-  const unsent = staged.value.length;
+  const unsent = composing ? 0 : staged.value.length;
   return (
     <section class="panel phone" aria-labelledby="phone">
-      <h2 id="phone">{plural(items.length, 'voice note')} on this phone</h2>
+      <h2 id="phone">{plural(items.length, 'voice note')} on this {DEVICE}</h2>
       <ul class="phone-items">{items.slice(0, 5).map((i) => <PhoneItem key={i.id} item={i} />)}</ul>
       {items.length > 5 && <p class="hint">And {items.length - 5} more</p>}
       {unsent > 0 && (
@@ -82,7 +83,7 @@ function FirstRun() {
 
 export function Trouble() {
   if (!reachable.value) {
-    return <p class="warn" role="status">Likho can't be reached. You are seeing what this phone has saved.</p>;
+    return <p class="warn" role="status">Likho can't be reached. You are seeing what this {DEVICE} has saved.</p>;
   }
   const waiting = ordered.value.some((n) => n.transcripts.some(unfinished));
   if (workerDown.value) {
@@ -95,7 +96,7 @@ export function Trouble() {
   return null;
 }
 
-export function List({ current }: { current: string }) {
+export function List({ current, composing = false }: { current: string; composing?: boolean }) {
   const end = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLInputElement>(null);
   const list = listed.value;
@@ -117,7 +118,7 @@ export function List({ current }: { current: string }) {
     <div class="list">
       <h1 class="unseen" tabIndex={-1}>Notes</h1>
       <Trouble />
-      <OnThisPhone />
+      <OnThisPhone composing={composing} />
       {empty && !query.value ? <FirstRun /> : (
         <div class="search" role="search">
           <Search aria-hidden="true" />
@@ -130,7 +131,7 @@ export function List({ current }: { current: string }) {
       )}
       <p class="unseen" role="status">{found.value ? plural(list.length, 'note found', 'notes found') : ''}</p>
       {found.value && !list.length && <p class="none">No note has “{query.value.trim()}” in its text or name.</p>}
-      {!loaded.value && <p class="none">{reachable.value ? 'Loading notes' : 'No notes are saved on this phone.'}</p>}
+      {!loaded.value && <p class="none">{reachable.value ? 'Loading notes' : `No notes are saved on this ${DEVICE}.`}</p>}
       {groups.map((group) => (
         <section key={group.label} class="day">
           <h2>{group.label}</h2>

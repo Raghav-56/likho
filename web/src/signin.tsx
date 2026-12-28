@@ -1,6 +1,6 @@
 import { useRef, useState } from 'preact/hooks';
 import { api, ApiError } from './api';
-import { plural } from './format';
+import { DEVICE, plural } from './format';
 import { outbox } from './state';
 
 export function SignIn() {
@@ -31,7 +31,7 @@ export function SignIn() {
         <h1 tabIndex={-1}>Sign in</h1>
         {waiting > 0 && (
           <p class="safe" role="status">
-            {plural(waiting, 'voice note')} {waiting === 1 ? 'is' : 'are'} safe on this phone. Sign in to send {waiting === 1 ? 'it' : 'them'}.
+            {plural(waiting, 'voice note')} {waiting === 1 ? 'is' : 'are'} safe on this {DEVICE}. Sign in to send {waiting === 1 ? 'it' : 'them'}.
           </p>
         )}
         <input type="text" name="username" value="likho" autocomplete="username" class="unseen" tabIndex={-1} aria-hidden="true" readOnly />

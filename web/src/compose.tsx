@@ -2,7 +2,7 @@ import { computed, signal } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Bell, Check, CircleAlert, CopyCheck, Download, FolderOpen, Mic, Pause, Play, RotateCw, Square, Trash2 } from 'lucide-preact';
 import { reachable } from './api';
-import { by, bytes, latest, length, plural, promise } from './format';
+import { by, bytes, DEVICE, latest, length, plural, promise } from './format';
 import type { OutboxItem } from './outbox';
 import { api } from './api';
 import { push, turnOn } from './push';
@@ -96,7 +96,7 @@ function Recorder() {
         {levels.value.map((level, i) => <i key={i} style={{ transform: `scaleY(${0.04 + level * 0.96})` }} />)}
       </div>
       <p class="clock" role="timer">{length(state.seconds)}</p>
-      <p class="hint">{state.paused ? 'Paused' : 'Kept on this phone as you speak'}</p>
+      <p class="hint">{state.paused ? 'Paused' : `Kept on this ${DEVICE} as you speak`}</p>
       <div class="actions">
         <button class="button primary" onClick={() => stopRecording(true)}><Square aria-hidden="true" /> Stop and keep</button>
         <button class="icon" onClick={pauseRecording} aria-label={state.paused ? 'Continue recording' : 'Pause recording'}>
@@ -110,18 +110,18 @@ function Recorder() {
 
 function BestNote({ choices }: { choices: Choices }) {
   const gpu = queue.value?.gpu;
-  if (workerDown.value) return <>Likho's worker isn't running, so nothing is being written right now. Your notes will be saved and written when it is back.</>;
+  if (workerDown.value) return <p class="hint">Likho's worker isn't running. Your notes will be saved, and written when it is back.</p>;
   if (choices.quality !== 'best' || !gpu) return null;
-  if (!gpu.enabled) return <>The GPU is switched off, so Best will be written with Better.</>;
-  if (gpu.hours_left_today !== null && gpu.hours_left_today <= 0) return <>Today's GPU hours are used up, so Best may be late or written with Better.</>;
-  if (choices.urgency === 'now') return <>Starting a GPU can take longer than that.</>;
+  if (!gpu.enabled) return <p class="hint">The GPU is switched off, so Better will be used.</p>;
+  if (gpu.hours_left_today !== null && gpu.hours_left_today <= 0) return <p class="hint">Today's GPU hours are used up. The text may be late or written with Better.</p>;
+  if (choices.urgency === 'now') return <p class="hint">Starting a GPU can take longer than that.</p>;
   return null;
 }
 
 const SHARE_TROUBLE: Record<string, string> = {
   missed: "The shared audio didn't arrive. Share it once more from the other app.",
   none: 'That share had no audio in it. In WhatsApp, hold the voice note itself, then tap Share.',
-  full: 'This phone has no room for the shared audio. Free some space, then share it again.',
+  full: 'This device has no room for the shared audio. Free some space, then share it again.',
 };
 
 export function Composer() {
@@ -176,7 +176,8 @@ export function Composer() {
       )}
       <ChoiceFields value={choices} onChange={change} />
       <div class="send-bar">
-        <p aria-live="polite">Text {promise(choices.urgency)}. <BestNote choices={choices} /></p>
+        <BestNote choices={choices} />
+        <p aria-live="polite">Text {promise(choices.urgency)}</p>
         <button class="button primary big" disabled={!files.length || !!recording.value} onClick={() => void send()}>
           {files.length > 1 ? `Send ${files.length}` : 'Send'}
         </button>
@@ -233,12 +234,12 @@ function Receipts() {
   const runs = fresh.map((r) => latest(notes.value.get(r.note.id) ?? r.note)).filter((t) => !!t);
   const when = runs.map((t) => t.estimated_ready_at ?? t.due_at).filter((d) => !!d).sort().at(-1);
   const title = waiting.length
-    ? (reachable.value ? `Sending ${plural(waiting.length, 'voice note')}` : 'Saved on this phone')
+    ? (reachable.value ? `Sending ${plural(waiting.length, 'voice note')}` : `Saved on this ${DEVICE}`)
     : got.length ? (fresh.length ? `Received ${plural(fresh.length, 'voice note')}` : 'Already received')
     : bad.length ? 'Not accepted' : 'Nothing left to send';
   const detail = waiting.length
     ? (!reachable.value ? `Likho can't be reached. ${canSync ? 'Sending will continue by itself when you are back online.' : 'Open Likho again when you are online to send.'}`
-      : canSync ? 'Saved on this phone. You can leave, and sending will continue.' : 'Saved on this phone. Keep Likho open until this is done.')
+      : canSync ? `Saved on this ${DEVICE}. You can leave, and sending will continue.` : `Saved on this ${DEVICE}. Keep Likho open until this is done.`)
     : fresh.length && workerDown.value ? "Likho's worker isn't running, so writing starts when it is back."
     : fresh.length && when ? `Text ${by(when)}. You can close Likho.` : '';
   return (

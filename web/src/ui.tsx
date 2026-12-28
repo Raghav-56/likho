@@ -6,12 +6,12 @@ import type { Choices, Language, Script } from './types';
 
 /** Options hanging from a line. The chosen one hangs from a thicker part of it. */
 export function Hanging<T extends string>(props: {
-  label: string; options: Record<T, string>; value: T; onChange: (value: T) => void; hint?: string;
+  label: string; options: Record<T, string>; value: T; onChange: (value: T) => void; hint?: string; quiet?: boolean;
 }) {
   const name = useId();
   return (
     <fieldset class="hanging">
-      <legend>{props.label}</legend>
+      <legend class={props.quiet ? 'unseen' : undefined}>{props.label}</legend>
       <div class="hanging-row">
         {(Object.entries(props.options) as [T, string][]).map(([value, text]) => (
           <label key={value}>
@@ -42,7 +42,7 @@ function Pick<T extends string>(props: {
 const QUALITY_HINT = {
   quick: 'Ready first, with the most mistakes.',
   better: 'Slower, with fewer mistakes.',
-  best: 'Fewest mistakes. You can read a Quick version while it waits for a GPU.',
+  best: 'Fewest mistakes. A Quick version comes first.',
 };
 
 export function ChoiceFields({ value, onChange }: { value: Choices; onChange: (c: Choices) => void }) {
