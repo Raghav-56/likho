@@ -41,9 +41,13 @@ def main():
     rows = json.loads((root / 'manifest.json').read_text())
     output = root / f'{args.device}-{args.key}-{args.beam}.json'
     start = time.perf_counter()
-    net = WhisperModel(args.model_dir or spec['id'], revision=spec['revision'],
-                       device=args.device, cpu_threads=2, num_workers=1,
-                       compute_type='int8' if args.device == 'cpu' else 'float16')
+    if spec.get('runtime') == 'sherpa-onnx':
+        from transducer import Transducer
+        net = Transducer(args.model_dir, args.key == 'nemotron')
+    else:
+        net = WhisperModel(args.model_dir or spec['id'], revision=spec['revision'],
+                           device=args.device, cpu_threads=2, num_workers=1,
+                           compute_type='int8' if args.device == 'cpu' else 'float16')
     result = dict(model=spec, device=args.device, beam=args.beam,
                   load=time.perf_counter() - start, rows={})
     if output.exists():
@@ -65,6 +69,9 @@ def main():
         pieces = chunks(samples)
         text = []
         for piece in pieces:
+            if spec.get('runtime') == 'sherpa-onnx':
+                text.append(net.decode(piece, lang))
+                continue
             segments, _ = net.transcribe(piece, language=lang, task='transcribe', beam_size=args.beam,
                                          temperature=0, condition_on_previous_text=False,
                                          without_timestamps=True, vad_filter=False)
