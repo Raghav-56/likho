@@ -84,11 +84,23 @@ await step('duplicate', async () => {
 await step('run again and compare', async () => {
   await page.getByRole('link', { name: 'tone300.ogg' }).first().click();
   await page.getByRole('button', { name: 'Write it again' }).click();
-  await radio('Now'); await radio('Better');
+  await radio('Now');
+  await page.getByLabel('Language').selectOption('hi');
   await page.getByRole('dialog').getByRole('button', { name: 'Write it again' }).click();
   await soft(page.getByRole('button', { name: /^Compare with/ })).toBeVisible();
   await page.getByRole('button', { name: /^Compare with/ }).click();
   await expect(page.locator('.compare')).toBeVisible();
+});
+await step('other letters at once, and back', async () => {
+  await page.getByRole('button', { name: 'Stop comparing' }).click();
+  await expect(page.locator('.text')).toContainText('परीक्षण');
+  const from = Date.now();
+  await page.getByRole('button', { name: 'Write it in Roman letters' }).click();
+  await expect(page.locator('.text')).not.toContainText(/[\u0900-\u097f]/);
+  console.log(`     ${Date.now() - from} ms:`, await page.locator('.text').innerText());
+  await expect(page.locator('.run')).toHaveCount(0);
+  await page.getByRole('radio', { name: 'देवनागरी', exact: true }).check();
+  await expect(page.locator('.text')).toContainText('परीक्षण');
 });
 await step('delete', async () => {
   await page.getByRole('button', { name: 'More' }).click();
@@ -98,7 +110,7 @@ await step('delete', async () => {
 });
 await step('settings and push key', async () => {
   await page.goto(`${base}/settings`);
-  await page.locator('.settings').getByRole('radio', { name: 'Better' }).check();
+  await page.locator('.settings').getByRole('radio', { name: 'Best' }).check();
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   const key = await page.evaluate(() => fetch('/api/push/key').then((r) => r.json()));
   expect(atob(key.key.replace(/-/g, '+').replace(/_/g, '/')).length).toBe(65);

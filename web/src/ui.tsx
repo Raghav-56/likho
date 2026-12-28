@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useId, useRef } from 'preact/hooks';
 import { X } from 'lucide-preact';
-import { LANGUAGE, QUALITY, SCRIPT, URGENCY, type Progress } from './format';
+import { LANGUAGE, OFFERED, offered, SCRIPT, URGENCY, type Progress } from './format';
 import type { Choices, Language, Script } from './types';
 
 /** Options hanging from a line. The chosen one hangs from a thicker part of it. */
@@ -40,9 +40,8 @@ function Pick<T extends string>(props: {
 }
 
 const QUALITY_HINT = {
-  quick: 'Ready first, with the most mistakes.',
-  better: 'Slower, with fewer mistakes.',
-  best: 'Fewest mistakes. A Quick version comes first.',
+  quick: 'Runs on your own server. Ready first.',
+  best: 'Runs on a Kaggle GPU. Fewest mistakes, takes a few minutes.',
 };
 
 export function ChoiceFields({ value, onChange }: { value: Choices; onChange: (c: Choices) => void }) {
@@ -50,7 +49,7 @@ export function ChoiceFields({ value, onChange }: { value: Choices; onChange: (c
     <div class="choices">
       <Hanging label="When do you need it?" options={URGENCY} value={value.urgency}
         onChange={(urgency) => onChange({ ...value, urgency })} />
-      <Hanging label="Quality" options={QUALITY} value={value.quality} hint={QUALITY_HINT[value.quality]}
+      <Hanging label="Quality" options={OFFERED} value={offered(value.quality)} hint={QUALITY_HINT[offered(value.quality)]}
         onChange={(quality) => onChange({ ...value, quality })} />
       <div class="pair">
         <Pick<Language> label="Language" options={LANGUAGE} value={value.language}

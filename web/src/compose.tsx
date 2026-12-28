@@ -112,8 +112,8 @@ function BestNote({ choices }: { choices: Choices }) {
   const gpu = queue.value?.gpu;
   if (workerDown.value) return <p class="hint worker">Likho's worker isn't running. Your notes will be saved, and written when it is back.</p>;
   if (choices.quality !== 'best' || !gpu) return null;
-  if (!gpu.enabled) return <p class="hint">The GPU is switched off, so Better will be used.</p>;
-  if (gpu.hours_left_today !== null && gpu.hours_left_today <= 0) return <p class="hint">Today's GPU hours are used up. The text may be late or written with Better.</p>;
+  if (!gpu.enabled) return <p class="hint">The GPU is switched off, so your own server will write it.</p>;
+  if (gpu.hours_left_today !== null && gpu.hours_left_today <= 0) return <p class="hint">Today's GPU hours are used up. The text may be late, or written on your own server.</p>;
   if (choices.urgency === 'now') return <p class="hint">Starting a GPU can take longer than that.</p>;
   return null;
 }

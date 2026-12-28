@@ -3,10 +3,13 @@ import type { Language, Note, Quality, Script, Transcript, Urgency } from './typ
 
 export const URGENCY: Record<Urgency, string> = { now: 'Now', hour: 'Within the hour', day: 'Within a day' };
 export const QUALITY: Record<Quality, string> = { quick: 'Quick', better: 'Better', best: 'Best' };
+/** Better uses the same model as Quick today, so it is shown but not offered. See ADR 0016. */
+export const OFFERED = { quick: QUALITY.quick, best: QUALITY.best };
+export const offered = (q: Quality): keyof typeof OFFERED => (q === 'best' ? 'best' : 'quick');
 export const LANGUAGE: Record<Language, string> = {
   auto: 'Detect', en: 'English', hi: 'Hindi', hinglish: 'Hinglish',
 };
-export const SCRIPT: Record<Script, string> = { auto: 'As spoken', devanagari: 'देवनागरी', roman: 'Roman' };
+export const SCRIPT: Record<Script, string> = { auto: 'Automatic', devanagari: 'देवनागरी', roman: 'Roman' };
 
 export const DEVICE = matchMedia('(pointer: coarse)').matches ? 'phone' : 'computer';
 
@@ -46,6 +49,14 @@ export function length(seconds: number | null): string {
   const m = Math.floor(s / 60) % 60;
   const tail = String(s % 60).padStart(2, '0');
   return h ? `${h}:${String(m).padStart(2, '0')}:${tail}` : `${m}:${tail}`;
+}
+
+/** The same length in words, for places where 1:15 could be read as a time of day. */
+export function lengthInWords(seconds: number): string {
+  const s = Math.round(seconds);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor(s / 60) % 60;
+  return [h && `${h} h`, m && `${m} min`, !h && (s % 60 || !m) && `${s % 60} s`].filter(Boolean).join(' ');
 }
 
 export const bytes = (n: number) =>

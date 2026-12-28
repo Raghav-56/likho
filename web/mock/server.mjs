@@ -256,7 +256,11 @@ async function handle(req, res) {
   }
   if (what === 'rerun') {
     const run = makeRun(choicesFrom(JSON.parse(await body(req))));
-    if (run.quality === 'best') run.status = 'waiting_for_gpu';
+    // Only the Script changed: the server spells the saved recognition again, at once.
+    const same = note.transcripts.findLast((t) => t.status === 'done' && !t.is_preview && !t.fallback_reason
+      && t.quality === run.quality && t.language === run.language);
+    if (same && same.requested_script !== run.script) finish(run, Math.max(0, TEXTS.findIndex((x) => x.includes(same.text))));
+    else if (run.quality === 'best') run.status = 'waiting_for_gpu';
     note.transcripts.push(run);
     changed(note);
     return send(202, note);

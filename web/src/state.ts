@@ -4,6 +4,7 @@ import { cacheClear, cacheGet, cachePut, tx } from './db';
 import {
   flush, items, putItem, removeItem, stage, type OutboxItem, type OutboxMessage, type Receipt,
 } from './outbox';
+import { offered } from './format';
 import type { Choices, Note, Queue, Settings, Transcript } from './types';
 
 const PAGE = 50;
@@ -297,12 +298,12 @@ export async function discard(item: OutboxItem) {
 
 const FALLBACK: Choices = { urgency: 'hour', quality: 'quick', language: 'auto', script: 'auto' };
 export function pickChoices(from: Choices): Choices {
-  return { urgency: from.urgency, quality: from.quality, language: from.language, script: from.script };
+  return { urgency: from.urgency, quality: offered(from.quality), language: from.language, script: from.script };
 }
 export function lastChoices(): Choices {
   try {
     const saved = JSON.parse(localStorage.getItem('choices') ?? 'null');
-    if (saved) return { ...FALLBACK, ...saved };
+    if (saved) return pickChoices({ ...FALLBACK, ...saved });
   } catch { /* use the defaults */ }
   return settings.value ? pickChoices({ ...FALLBACK, ...settings.value }) : FALLBACK;
 }

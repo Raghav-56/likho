@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import { Download, Mic, Search, X } from 'lucide-preact';
 import { reachable } from './api';
 import { batch, FileButton, PhoneItem, staged } from './compose';
-import { day, describe, DEVICE, DEVANAGARI, latest, length, plural, shown, textOf, time } from './format';
+import { day, describe, DEVICE, DEVANAGARI, latest, lengthInWords, plural, shown, textOf, time } from './format';
 import { install, installed, installer } from './install';
 import { go } from './router';
 import { found, listed, loaded, loadMore, more, ordered, outbox, query, search, unfinished, workerDown } from './state';
@@ -24,7 +24,7 @@ function Row({ note, current }: { note: Note; current: boolean }) {
           : <span class="snippet file">{note.filename}</span>}
         <span class="sub">
           <time dateTime={note.created_at}>{time(note.created_at)}</time>
-          {note.duration_seconds != null && <span>{length(note.duration_seconds)}</span>}
+          {note.duration_seconds != null && <span>{lengthInWords(note.duration_seconds)}</span>}
           {label && <span>{label}</span>}
         </span>
         {state && <State progress={state} />}

@@ -124,12 +124,32 @@ test('writes it in the other script', async ({ likho, page }) => {
   await likho.signIn();
   await likho.open('WA0000');
   await page.getByRole('button', { name: 'Write it in Roman letters' }).click();
-  await expect.poll(async () => (await likho.mock()).notes[0].runs.length).toBe(2);
-  for (let i = 0; i < 4; i++) await likho.mock({ tick: true });
   await expect(page.locator('.text')).toContainText('Are suno, kal ki meeting');
+  await expect(page.locator('.run')).toHaveCount(0);
+  await expect(page.getByRole('radio', { name: 'Roman', exact: true })).toBeFocused();
   await page.getByRole('radio', { name: 'देवनागरी', exact: true }).check();
   await expect(page.locator('.text')).toContainText('अरे सुनो');
   expect((await likho.mock()).notes[0].runs).toHaveLength(2);
+});
+
+test('offers Quick and Best, and still names a Better version', async ({ likho, page }) => {
+  await likho.mock({ fill: 1, set: { settings: { language: 'auto', script: 'auto', quality: 'better', urgency: 'hour' } } });
+  await likho.signIn();
+  await page.goto(`${likho.url}/send`);
+  await expect(page.getByRole('radio', { name: 'Quick' })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Better' })).toHaveCount(0);
+  await expect(page.getByText('Runs on your own server. Ready first.')).toBeVisible();
+  const { id } = (await likho.mock()).notes[0];
+  await page.evaluate((note) => fetch(`/api/notes/${note}/rerun`, { method: 'POST', body: JSON.stringify({ quality: 'better' }) }), id);
+  await page.goto(`${likho.url}/n/${id}`);
+  await expect(page.getByRole('region', { name: 'Better version' })).toBeVisible();
+});
+
+test('says lengths in words in the list', async ({ likho, page }) => {
+  await likho.mock({ gallery: true });
+  await likho.signIn();
+  await expect(page.locator('.row').filter({ hasText: 'WA0011' })).toContainText('1 min 15 s');
+  await expect(page.locator('.row').filter({ hasText: '2 h 54 min' })).toHaveCount(1);
 });
 
 test('runs again with other choices from a sheet, by keyboard', async ({ likho, page }) => {
@@ -148,7 +168,7 @@ test('runs again with other choices from a sheet, by keyboard', async ({ likho, 
   await sheet.getByRole('radio', { name: 'Quick' }).focus();
   await page.keyboard.press('ArrowRight');
   await sheet.getByRole('button', { name: 'Write it again' }).click();
-  await expect.poll(async () => (await likho.mock()).notes[0].runs.at(-1)![0]).toBe('better');
+  await expect.poll(async () => (await likho.mock()).notes[0].runs.at(-1)![0]).toBe('best');
 });
 
 test('undoes a delete, and otherwise deletes', async ({ likho, page }) => {
@@ -265,7 +285,7 @@ test('saves the usual choices and signs out everywhere, keeping unsent audio', a
   await likho.signIn();
   await likho.pick(likho.files('unsent.opus'));
   await page.getByRole('link', { name: 'Settings' }).click();
-  await page.getByRole('radio', { name: 'Better' }).check();
+  await page.getByRole('radio', { name: 'Best' }).check();
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'All browsers' }).click();
   await expect(page.getByRole('dialog')).toContainText('1 voice note not sent yet will stay');

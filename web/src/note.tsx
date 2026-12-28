@@ -8,7 +8,7 @@ import {
   day, describe, DEVANAGARI, DEVICE, LANGUAGE, latest, length, open, QUALITY, SCRIPT, shown, textOf, time, URGENCY,
 } from './format';
 import { back } from './router';
-import { complain, deleteNote, type Draft, draftKey, dropDraft, isFull, keep, lastChoices, loadNote, notes, say } from './state';
+import { complain, deleteNote, type Draft, draftKey, dropDraft, isFull, keep, lastChoices, loadNote, notes, pickChoices, say } from './state';
 import type { Choices, Language, Note, Segment, Transcript, Urgency } from './types';
 import { ChoiceFields, Hanging, Sheet, State } from './ui';
 
@@ -313,9 +313,26 @@ export function NotePage({ id }: { id: string }) {
     setSheet(null);
     return act(() => api.rerun(id, c), ok);
   };
-  const inScript = (script: string) => finished.filter((t) => t.status === 'done' && scriptOf(t) === script && hindi(t))
-    .sort((a, b) => Number(b.quality === pick!.quality) - Number(a.quality === pick!.quality))[0];
-  const otherScript = pick && (scriptOf(pick) === 'roman' ? 'devanagari' : 'roman');
+  // The same recognition in the other letters. The server can spell a finished run again at once, but it would
+  // have to run the model again for a Preview or a Fallback, so those offer no switch.
+  const otherScript = pick && scriptOf(pick) === 'roman' ? 'devanagari' : 'roman';
+  const respelled = finished.find((t) => pick && t.status === 'done' && !t.is_preview && !t.fallback_reason && hindi(t)
+    && scriptOf(t) === otherScript && t.quality === pick.quality && t.language === pick.language && t.engine === pick.engine);
+  const switchable = pick?.status === 'done' && !pick.is_preview && !pick.fallback_reason && hindi(pick);
+  const respell = (from: Transcript) => act(async () => {
+    const before = new Set(note.transcripts.map((t) => t.id));
+    const changed = await api.rerun(id, { ...pickChoices(from), quality: from.quality, urgency: 'now', script: otherScript, engine: from.engine, translate: from.translate });
+    const made = changed.transcripts.find((t) => !before.has(t.id) && !t.is_preview);
+    const name = otherScript === 'roman' ? 'Roman letters' : 'देवनागरी';
+    if (made?.status === 'done') {
+      setChosen(made.id);
+      setOriginal(false);
+      say(from.edited_text === null ? `Now in ${name}` : `Now in ${name}, without your edit. The edited text is still under Versions.`);
+      // The link is gone, so keep the keyboard on the choice that took its place.
+      requestAnimationFrame(() => document.querySelector<HTMLElement>('.script-choice input:checked')?.focus({ preventScroll: true }));
+    } else say(`Writing it in ${name}`);
+    return changed;
+  });
   const share = async () => {
     try { await navigator.share({ text }); } catch (e) {
       if ((e as DOMException).name !== 'AbortError') void copy(text, false);
@@ -374,17 +391,17 @@ export function NotePage({ id }: { id: string }) {
       )}
 
       {pick && text && <Origin t={pick} waitingFor={active[0]} />}
-      {pick && text && !editing && !other && hindi(pick) && pick.status === 'done' && (
-        inScript(otherScript!) ? (
+      {pick && text && !editing && !other && switchable && (respelled ? (
+        <div class="script-choice">
           <Hanging quiet label="Hindi letters" options={{ devanagari: SCRIPT.devanagari, roman: SCRIPT.roman }}
-            value={scriptOf(pick) as 'devanagari' | 'roman'} onChange={(s) => setChosen(inScript(s)!.id)} />
-        ) : !active.some((t) => t.requested_script === otherScript) && (
-          <button class="link script" disabled={busy} onClick={() => void again(
-            { language: pick.language, quality: pick.quality, urgency: 'now', script: otherScript as 'devanagari' | 'roman' },
-            otherScript === 'roman' ? 'Writing it in Roman letters' : 'Writing it in देवनागरी',
-          )}>{otherScript === 'roman' ? 'Write it in Roman letters' : 'Write it in देवनागरी'}</button>
-        )
-      )}
+            value={scriptOf(pick) as 'devanagari' | 'roman'}
+            onChange={() => { setChosen(respelled.id); setOriginal(false); }} />
+        </div>
+      ) : !active.some((t) => t.requested_script === otherScript) && (
+        <button class="link script" disabled={busy} onClick={() => void respell(pick)}>
+          {otherScript === 'roman' ? 'Write it in Roman letters' : 'Write it in देवनागरी'}
+        </button>
+      ))}
 
       {pick && editing ? <Editor key={pick.id} note={note} transcript={pick} done={() => setEditing(false)} />
         : pick && other ? <>
@@ -440,7 +457,7 @@ export function NotePage({ id }: { id: string }) {
           </>}
           <div class="actions">
             <button class="button" onClick={() => {
-              setChoices(run ? { language: run.language, quality: run.quality, script: run.requested_script ?? run.script, urgency: run.urgency } : lastChoices());
+              setChoices(run ? pickChoices({ ...run, script: run.requested_script ?? run.script }) : lastChoices());
               setSheet('again');
             }}><Redo2 aria-hidden="true" /> Write it again</button>
             {!text && <button class="button" onClick={() => { deleteNote(note); back(); }}><Trash2 aria-hidden="true" /> Delete</button>}
