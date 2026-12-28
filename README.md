@@ -4,18 +4,18 @@ Send a voice note, say how soon you need it and how good it should be, and come 
 
 - Upload from the phone's share menu, the web page, the command line or an API.
 - **Urgency** is `now`, `hour` or `day`. The note that is due first is done first.
-- **Quality** is `quick`, `better` or `best`. Quick and Better run on your own computer. Best runs on a free Kaggle GPU, and a Quick preview is ready while you wait.
+- **Quality** is Quick or Best. Quick runs on your own computer. Best runs on a free Kaggle GPU, and you can read a Quick preview while you wait.
 - Hinglish can be written in Hindi letters or the way people type it: "mera order abhi tak nahi aaya". Switching between the two is instant.
 - The recording is saved before anything else happens. A restart, a crash or a failed model does not lose it, and finished parts are not repeated.
 
 ## What it uses
 
-| | Quick and Better | Best |
+| | Quick | Best |
 | --- | --- | --- |
 | English | Parakeet v3, on CPU | Qwen3-ASR 1.7B, on a Kaggle T4 |
 | Hindi and Hinglish | Nemotron 3.5, on CPU | Qwen3-ASR 1.7B, on a Kaggle T4 |
 
-We picked these from tests on public recordings with Indian speakers. On natural conversation, Best got 3.0% of English words and 9.1% of Hindi words wrong. Quick got 6.6% and 10.5% wrong. Quick and Better use the same model today, because no slower CPU model did better.
+We picked these from tests on public recordings with Indian speakers. On natural conversation, Best got 3.0% of English words and 9.1% of Hindi words wrong. Quick got 6.6% and 10.5% wrong. The API also accepts `better`, which uses the same models as Quick until we find a CPU model that beats them.
 
 Hinglish is harder to score. On clear, complete customer-service notes, both got about 9% of words wrong, but those notes repeat only three scripts. On noisy phone-quality clips about half the words were wrong, partly because the reference texts are misaligned. The [benchmark](bench/README.md) has every number and its limits.
 
@@ -43,11 +43,11 @@ To run it as a service, see [deploy](deploy/README.md). The [API](docs/api.md) i
 
 ### Best quality on Kaggle
 
-Best needs `kaggle-compute`, a command-line runner for Kaggle sessions that is not public yet, and a **private** Kaggle notebook you own. Set `LIKHO_KAGGLE_PROJECT` to its folder and `LIKHO_KAGGLE_NOTEBOOK` to `owner/notebook`. Likho checks that the notebook is private before it uploads audio, and `LIKHO_KAGGLE_DAILY_HOURS` (default 2) limits GPU use. Without Kaggle, Best uses the Better model and says so on the transcript.
+Best needs `kaggle-compute`, a command-line runner for Kaggle sessions that is not public yet, and a **private** Kaggle notebook you own. Set `LIKHO_KAGGLE_PROJECT` to its folder and `LIKHO_KAGGLE_NOTEBOOK` to `owner/notebook`. Likho checks that the notebook is private before it uploads audio, and `LIKHO_KAGGLE_DAILY_HOURS` (default 2) limits GPU use. Without Kaggle, Best uses the CPU model and says so on the transcript.
 
 ## Where your audio goes
 
-Quick and Better never leave your computer. Best uploads the audio to your private Kaggle session, which ends after the batch. OpenAI-compatible services and Sarvam are off unless you add a key.
+With Quick, the audio never leaves your computer. Best uploads the audio to your private Kaggle session, which ends after the batch. OpenAI-compatible services and Sarvam are off unless you add a key.
 
 ## How it is built
 
