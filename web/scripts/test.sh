@@ -1,13 +1,21 @@
-#!/bin/sh
-# Runs the spec files side by side: test.sh PROJECT [extra playwright options]. Logs go to test-results/.
-# Refuses to start while the shared machine is reserved for a timed run.
+#!/bin/bash
+# Runs the browser tests of one project in five parts, three at a time: test.sh PROJECT [playwright options].
+# Logs go to test-results/.
 project=$1; shift
 mkdir -p test-results
-for f in sending notes screens; do
-  WORKERS=1 nice timeout "${LIMIT:-110}" npx playwright test "tests/$f.spec.ts" --project="$project" --reporter=list \
-    --output="test-results/$project-$f" "$@" > "test-results/$project-$f.log" 2>&1 &
+parts="sending:1/2 sending:2/2 notes:1/2 notes:2/2 screens:1/1"
+for part in $parts; do
+  spec=${part%%:*}; shard=${part#*:}; name=$project-$spec-${shard%%/*}
+  while [ "$(jobs -r | wc -l)" -ge 3 ]; do sleep 1; done
+  WORKERS=1 timeout "${LIMIT:-110}" npx playwright test "tests/$spec.spec.ts" --project="$project" --reporter=list --shard="$shard" \
+    --output="test-results/$name" "$@" > "test-results/$name.log" 2>&1 &
 done
 wait
-for f in sending notes screens; do
-  echo "== $project $f"; grep -E '^\s+(✓|✘|-) |passed|failed|did not run' "test-results/$project-$f.log" | grep -v '✓' ; grep -cE '^\s+✓' "test-results/$project-$f.log"
+status=0
+for part in $parts; do
+  spec=${part%%:*}; shard=${part#*:}; name=$project-$spec-${shard%%/*}
+  echo "== $name: $(grep -cE '^\s+✓' "test-results/$name.log") passed"
+  grep -E '^\s+✘|[0-9]+ (failed|did not run)' "test-results/$name.log" && status=1
+  grep -qE '^\s+[0-9]+ passed' "test-results/$name.log" || status=1
 done
+exit $status

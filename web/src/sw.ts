@@ -29,7 +29,7 @@ async function receiveShare(request: Request): Promise<Response> {
   let result: string;
   try {
     const form = await request.formData();
-    const files = form.getAll('files').filter((f): f is File => f instanceof File);
+    const files = form.getAll('files').filter((f): f is File => f instanceof File && !!(f.name || f.size));
     if (files.length) await stage(files.map((blob) => ({ blob, name: blob.name })), 'share');
     result = files.length ? String(files.length) : 'none';
     tell({ kind: 'changed' });
@@ -55,7 +55,7 @@ self.addEventListener('sync', ((event: ExtendableEvent & { tag: string }) => {
   event.waitUntil((async () => {
     const outcome = await flush(async (_item, form) => {
       const response = await fetch('/api/notes', { method: 'POST', body: form, credentials: 'same-origin' });
-      return new HttpReply(response.status, await response.json().catch(() => null));
+      return new HttpReply(response.status, await response.json().catch(() => null), response.headers.get('Date'));
     }, tell, true);
     if (outcome === 'offline') throw new Error('Still offline');
     if (outcome === 'signed-out') await askToSignIn();

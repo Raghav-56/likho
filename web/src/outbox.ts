@@ -30,7 +30,11 @@ export interface Receipt { id: string; name: string; note: Note; duplicate: bool
 export type Outcome = 'done' | 'offline' | 'signed-out';
 
 export class HttpReply {
-  constructor(public status: number, public body: unknown) {}
+  /** ahead: how far the server's clock is ahead of this one, in milliseconds. */
+  readonly ahead: number;
+  constructor(public status: number, public body: unknown, date: string | null) {
+    this.ahead = date ? Date.parse(date) + 500 - Date.now() : 0;
+  }
 }
 
 export type Send = (item: OutboxItem, form: FormData) => Promise<HttpReply>;
@@ -72,9 +76,12 @@ function reason(reply: HttpReply): string {
   return `The server refused this file (error ${reply.status}).`;
 }
 
-/** A second try can find its own first try, whose reply was lost. That is not a repeat by the person. */
-function ownEarlierTry(item: OutboxItem, note: Note): boolean {
-  return item.tries > 1 && Date.parse(note.created_at) > (item.sent ?? 0) - 120_000;
+/**
+ * A try can find an earlier try of its own, whose reply was lost. Browsers also resend a request by themselves
+ * when a connection drops. If the note was made after the person tapped Send, this Send made it.
+ */
+function madeByThisSend(item: OutboxItem, note: Note, ahead: number): boolean {
+  return Date.parse(note.created_at) > (item.sent ?? 0) + ahead - 1000;
 }
 
 async function sendOne(item: OutboxItem, send: Send, tell: (m: OutboxMessage) => void): Promise<Outcome> {
@@ -99,7 +106,7 @@ async function sendOne(item: OutboxItem, send: Send, tell: (m: OutboxMessage) =>
       kind: 'sent',
       item: {
         id: item.id, name: item.name, note: result.note, choices: item.choices!,
-        duplicate: result.duplicate && !ownEarlierTry(item, result.note),
+        duplicate: result.duplicate && !madeByThisSend(item, result.note, reply.ahead),
       },
     });
     return 'done';

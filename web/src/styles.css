@@ -78,6 +78,7 @@ label.button:has(:focus-visible) { outline: 3px solid var(--blue); outline-offse
   .row:hover { background: var(--sunk); }
 }
 .button:not(:disabled):active, .icon:active { transform: translateY(1px); }
+.link.script { justify-self: start; padding: 0; }
 .link { border: 0; background: none; padding: 0 4px; min-height: 44px; color: var(--blue); text-decoration: underline; text-align: left; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 
@@ -219,7 +220,7 @@ a.name { min-height: 28px; }
 .compare-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 20px; background: var(--sheet); padding: 12px 14px; border-radius: var(--round); }
 .compare-row .stamp { grid-column: 1 / -1; justify-self: start; }
 .compare-same { font-size: 1.05rem; }
-.side h3 { font-size: .9rem; font-weight: 600; color: var(--soft); }
+.side .which { font-size: .9rem; font-weight: 600; color: var(--soft); }
 .side p { white-space: pre-wrap; }
 .side mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 2px; }
 @media (max-width: 599px) { .compare-row { grid-template-columns: 1fr; } }

@@ -3,8 +3,8 @@ import { expect, test } from './fixture';
 test('sends with one tap and remembers the choices', async ({ likho, page }) => {
   await likho.signIn();
   await likho.pick(likho.files('one.opus', 'two.opus'));
-  await page.getByText('Now', { exact: true }).click();
-  await page.getByText('Best', { exact: true }).click();
+  await page.getByRole('radio', { name: 'Now' }).check();
+  await page.getByRole('radio', { name: 'Best' }).check();
   await page.getByLabel('Language').selectOption('hinglish');
   await page.getByLabel('Hindi letters').selectOption('roman');
   await expect(page.locator('.send-bar')).toContainText('Text in about 5 minutes');
@@ -106,6 +106,7 @@ test('a lost reply is not called a duplicate, a real repeat is', async ({ likho,
   await expect(likho.heading('Received 1 voice note')).toBeVisible({ timeout: 15_000 });
   expect((await likho.mock()).notes).toHaveLength(1);
   await page.getByRole('button', { name: 'Send more' }).click();
+  await page.waitForTimeout(2000);
   await likho.pick(files);
   await likho.sendButton.click();
   await expect(likho.heading('Already received')).toBeVisible();
@@ -146,7 +147,7 @@ test('records, and keeps a recording that was cut off', async ({ likho, page }) 
   await expect(page.getByRole('timer')).toHaveText('0:02');
   await page.getByRole('button', { name: 'Stop and keep' }).click();
   await expect(likho.heading('Send 1 voice note')).toBeVisible();
-  await page.getByRole('button', { name: 'Record' }).click();
+  await page.getByRole('button', { name: 'Record', exact: true }).click();
   await expect(page.getByRole('timer')).toHaveText('0:03');
   page.once('dialog', (d) => void d.accept());
   await page.goto(`${likho.url}/send`);

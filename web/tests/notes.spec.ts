@@ -73,9 +73,7 @@ test('keeps an edit made while offline', async ({ likho, page }) => {
   await expect(page.getByText(/^Kept on this/)).toBeVisible();
   await page.reload();
   await likho.mock({ set: { down: false } });
-  await page.getByRole('button', { name: 'Edit text' }).click();
-  await expect(page.getByLabel('Transcript')).toHaveValue('typed in a tunnel');
-  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await expect(page.locator('.text')).toHaveText('typed in a tunnel', { timeout: 13_000 });
 });
 
 test('plays from the tapped line', async ({ likho, page }) => {
@@ -115,11 +113,11 @@ test('writes it in the other script', async ({ likho, page }) => {
   await likho.mock({ fill: 1 });
   await likho.signIn();
   await likho.open('WA0000');
-  await page.getByText('Roman', { exact: true }).click();
+  await page.getByRole('button', { name: 'Write it in Roman letters' }).click();
   await expect.poll(async () => (await likho.mock()).notes[0].runs.length).toBe(2);
   for (let i = 0; i < 4; i++) await likho.mock({ tick: true });
   await expect(page.locator('.text')).toContainText('Are suno, kal ki meeting');
-  await page.getByText('देवनागरी', { exact: true }).first().click();
+  await page.getByRole('radio', { name: 'देवनागरी', exact: true }).check();
   await expect(page.locator('.text')).toContainText('अरे सुनो');
   expect((await likho.mock()).notes[0].runs).toHaveLength(2);
 });
@@ -157,7 +155,9 @@ test('undoes a delete, and otherwise deletes', async ({ likho, page }) => {
   await expect(page.locator('.row')).toHaveCount(2);
   await remove();
   await page.goto('about:blank');
+  await page.goto(likho.url); // whatever the closing page could not send is sent at the next opening
   await expect.poll(async () => (await likho.mock()).notes.length).toBe(1);
+  await expect(page.locator('.row')).toHaveCount(1);
 });
 
 test('opens recent text with no connection', async ({ likho, page }) => {
@@ -245,7 +245,7 @@ test('saves the usual choices and signs out everywhere, keeping unsent audio', a
   await likho.signIn();
   await likho.pick(likho.files('unsent.opus'));
   await page.getByRole('link', { name: 'Settings' }).click();
-  await page.getByText('Better', { exact: true }).click();
+  await page.getByRole('radio', { name: 'Better' }).check();
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'All browsers' }).click();
   await expect(page.getByRole('dialog')).toContainText('1 voice note not sent yet will stay');

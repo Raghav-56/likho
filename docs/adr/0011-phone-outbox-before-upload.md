@@ -8,7 +8,7 @@ A session that has ended stops the outbox without losing anything. The sign-in p
 
 ## Consequences
 
-- The reply to a successful upload can be lost. The retry then gets `duplicate: true` for its own first try. The app treats that as a normal receipt when the note was created after the person pressed Send.
+- The reply to a successful upload can be lost. The retry then gets `duplicate: true` for its own first try. Browsers can also resend a request without telling the page. The app treats both as a normal receipt when the note was created after the person pressed Send, allowing for a difference between the two clocks.
 - Shared files wait for one tap on Send, because the share sheet cannot ask for Urgency. If the person leaves first, the files stay listed as not sent.
 - Signing out clears saved transcripts from the browser and keeps unsent audio, which exists nowhere else.
 - Browsers without Background Sync (Safari, Firefox) upload only while the app is open.

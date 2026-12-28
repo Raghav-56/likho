@@ -2,13 +2,13 @@ import { signal, useSignalEffect } from '@preact/signals';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Check, CircleAlert, Copy, Ellipsis, Pause, Pencil, Play, Redo2, Share2, Trash2, Undo2 } from 'lucide-preact';
 import { api, reachable } from './api';
-import { cacheGet, cachePut, tx } from './db';
+import { cacheGet, cachePut } from './db';
 import { align } from './diff';
 import {
   day, describe, DEVANAGARI, DEVICE, LANGUAGE, latest, length, open, QUALITY, SCRIPT, shown, textOf, time, URGENCY,
 } from './format';
 import { back } from './router';
-import { complain, deleteNote, isFull, keep, lastChoices, loadNote, notes, say } from './state';
+import { complain, deleteNote, type Draft, draftKey, dropDraft, isFull, keep, lastChoices, loadNote, notes, say } from './state';
 import type { Choices, Language, Note, Segment, Transcript, Urgency } from './types';
 import { ChoiceFields, Hanging, Sheet, State } from './ui';
 
@@ -114,9 +114,6 @@ function Plain({ text }: { text: string }) {
   );
 }
 
-const draftKey = (t: Transcript) => `draft:${t.id}`;
-const dropDraft = (t: Transcript) => tx('cache', 'readwrite', (s) => s.delete(draftKey(t)));
-
 function Editor({ note, transcript, done }: { note: Note; transcript: Transcript; done: () => void }) {
   const [state, setState] = useState<'' | 'saving' | 'saved' | 'kept'>('');
   const area = useRef<HTMLTextAreaElement>(null);
@@ -131,7 +128,7 @@ function Editor({ note, transcript, done }: { note: Note; transcript: Transcript
     try {
       const next = await api.edit(note.id, transcript.id, text === transcript.text ? null : text, keepalive);
       keep([next], true);
-      if (!dirty.current) await dropDraft(transcript);
+      if (!dirty.current) await dropDraft(transcript.id);
       setState('saved');
     } catch {
       dirty.current = true;
@@ -140,8 +137,8 @@ function Editor({ note, transcript, done }: { note: Note; transcript: Transcript
     }
   };
   useEffect(() => {
-    void cacheGet<string>(draftKey(transcript)).then((draft) => {
-      if (draft !== undefined && area.current) { area.current.value = draft; dirty.current = true; void save(); }
+    void cacheGet<Draft>(draftKey(transcript.id)).then((draft) => {
+      if (draft && area.current) { area.current.value = draft.text ?? transcript.text; dirty.current = true; void save(); }
     });
     area.current!.focus();
     const leave = () => void save(true);
@@ -152,7 +149,9 @@ function Editor({ note, transcript, done }: { note: Note; transcript: Transcript
     <div class="editor">
       <textarea ref={area} aria-label="Transcript" defaultValue={textOf(transcript)} spellcheck={false} onInput={(e) => {
         dirty.current = true;
-        void cachePut(draftKey(transcript), e.currentTarget.value);
+        const text = e.currentTarget.value;
+        const draft: Draft = { note: note.id, transcript: transcript.id, text: text === transcript.text ? null : text };
+        void cachePut(draftKey(transcript.id), draft);
         clearTimeout(timer.current);
         timer.current = window.setTimeout(save, 800);
       }} />
@@ -198,7 +197,7 @@ function Compare({ a, b, play }: { a: Transcript; b: Transcript; play: (at: numb
 function Side({ t, children }: { t: Transcript; children: preact.ComponentChildren }) {
   return (
     <div class="side">
-      <h3>{versionName(t)}</h3>
+      <p class="which">{versionName(t)}</p>
       <p lang={DEVANAGARI.test(t.text) ? 'hi' : undefined}>{children}</p>
     </div>
   );
@@ -314,13 +313,9 @@ export function NotePage({ id }: { id: string }) {
     setSheet(null);
     return act(() => api.rerun(id, c), ok);
   };
-  const setScript = (script: 'devanagari' | 'roman') => {
-    const have = finished.filter((t) => scriptOf(t) === script && hindi(t))
-      .sort((a, b) => Number(b.quality === pick!.quality) - Number(a.quality === pick!.quality))[0];
-    if (have) { setChosen(have.id); return; }
-    void again({ language: pick!.language, quality: pick!.quality, urgency: 'now', script },
-      script === 'roman' ? 'Writing it in Roman letters' : 'Writing it in Devanagari');
-  };
+  const inScript = (script: string) => finished.filter((t) => t.status === 'done' && scriptOf(t) === script && hindi(t))
+    .sort((a, b) => Number(b.quality === pick!.quality) - Number(a.quality === pick!.quality))[0];
+  const otherScript = pick && (scriptOf(pick) === 'roman' ? 'devanagari' : 'roman');
   const share = async () => {
     try { await navigator.share({ text }); } catch (e) {
       if ((e as DOMException).name !== 'AbortError') void copy(text, false);
@@ -380,8 +375,15 @@ export function NotePage({ id }: { id: string }) {
 
       {pick && text && <Origin t={pick} waitingFor={active[0]} />}
       {pick && text && !editing && !other && hindi(pick) && pick.status === 'done' && (
-        <Hanging quiet label="Hindi letters" options={{ devanagari: SCRIPT.devanagari, roman: SCRIPT.roman }}
-          value={scriptOf(pick) as 'devanagari' | 'roman'} onChange={setScript} />
+        inScript(otherScript!) ? (
+          <Hanging quiet label="Hindi letters" options={{ devanagari: SCRIPT.devanagari, roman: SCRIPT.roman }}
+            value={scriptOf(pick) as 'devanagari' | 'roman'} onChange={(s) => setChosen(inScript(s)!.id)} />
+        ) : !active.some((t) => t.requested_script === otherScript) && (
+          <button class="link script" disabled={busy} onClick={() => void again(
+            { language: pick.language, quality: pick.quality, urgency: 'now', script: otherScript as 'devanagari' | 'roman' },
+            otherScript === 'roman' ? 'Writing it in Roman letters' : 'Writing it in देवनागरी',
+          )}>{otherScript === 'roman' ? 'Write it in Roman letters' : 'Write it in देवनागरी'}</button>
+        )
       )}
 
       {pick && editing ? <Editor key={pick.id} note={note} transcript={pick} done={() => setEditing(false)} />

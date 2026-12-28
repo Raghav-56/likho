@@ -15,7 +15,7 @@ export class ApiError extends Error {
 function seen(status: number) {
   reachable.value = status < 502;
   if (status === 401) signedIn.value = false;
-  else if (status < 500) signedIn.value = true;
+  else if (status < 300) signedIn.value = true; // a 429 from the sign-in route proves nothing
 }
 
 async function call<T>(path: string, init?: RequestInit & { json?: unknown }): Promise<T> {
@@ -89,7 +89,7 @@ export const upload = (progress: (id: string, done: number) => void): Send => (i
     request.onload = () => {
       clearTimeout(stall);
       seen(request.status);
-      resolve(new HttpReply(request.status, request.response));
+      resolve(new HttpReply(request.status, request.response, request.getResponseHeader('Date')));
     };
     request.onerror = request.onabort = () => {
       clearTimeout(stall);

@@ -1,6 +1,6 @@
 import { batch, computed, effect, signal } from '@preact/signals';
 import { api, ApiError, reachable, signedIn, upload } from './api';
-import { cacheClear, cacheGet, cachePut } from './db';
+import { cacheClear, cacheGet, cachePut, tx } from './db';
 import {
   flush, items, putItem, removeItem, stage, type OutboxItem, type OutboxMessage, type Receipt,
 } from './outbox';
@@ -310,13 +310,18 @@ export const rememberChoices = (choices: Choices) => localStorage.setItem('choic
 
 // ---- delete with undo
 
+// Kept in localStorage as well: Android can close the app without letting it send anything first.
 const deleting = new Map<string, number>();
+const pendingDeletes = (): string[] => JSON.parse(localStorage.getItem('deleting') ?? '[]');
+const savePending = (ids: string[]) => localStorage.setItem('deleting', JSON.stringify(ids));
 export function deleteNote(note: Note) {
   hidden.value = new Set(hidden.value).add(note.id);
+  savePending([...pendingDeletes(), note.id]);
   deleting.set(note.id, window.setTimeout(() => void commitDelete(note.id), 8000));
   say('Deleted', 'Undo', () => {
     clearTimeout(deleting.get(note.id));
     deleting.delete(note.id);
+    savePending(pendingDeletes().filter((id) => id !== note.id));
     show(note.id);
   });
 }
@@ -331,19 +336,39 @@ async function commitDelete(id: string) {
   try {
     await api.remove(id);
   } catch (error) {
-    if ((error as ApiError).status !== 404) {
-      show(id);
-      say("That note wasn't deleted, because Likho couldn't be reached.");
-      return;
-    }
+    // Still pending, so it stays hidden and is tried again on the next connection.
+    if ((error as ApiError).status !== 404) return;
   }
+  savePending(pendingDeletes().filter((i) => i !== id));
   forget(id);
 }
-addEventListener('pagehide', () => { for (const id of [...deleting.keys()]) void commitDelete(id); });
+addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') for (const id of [...deleting.keys()]) void commitDelete(id);
+});
+const finishDeletes = () => Promise.all(pendingDeletes().filter((id) => !deleting.has(id)).map(commitDelete));
+
+// ---- edits typed while Likho could not be reached
+
+export interface Draft { note: string; transcript: string; text: string | null }
+export const draftKey = (transcript: string) => `draft:${transcript}`;
+export const dropDraft = (transcript: string) => tx('cache', 'readwrite', (s) => s.delete(draftKey(transcript)));
+async function sendDrafts() {
+  const drafts = await tx<Draft[]>('cache', 'readonly', (s) => s.getAll(IDBKeyRange.bound('draft:', 'draft:\uffff')));
+  for (const d of drafts) {
+    try {
+      keep([await api.edit(d.note, d.transcript, d.text)], true);
+    } catch (error) {
+      if ((error as ApiError).status !== 404) return;
+    }
+    await dropDraft(d.transcript);
+  }
+}
 
 // ---- start
 
 export async function signOut(all: boolean) {
+  await finishDeletes();
+  await sendDrafts();
   await api.signOut(all);
   source?.close();
   await cacheClear();
@@ -365,6 +390,8 @@ async function connect() {
   listen(); // refreshes the list once it is open
   settings.value = await api.settings().catch(() => settings.value);
   void pump();
+  void finishDeletes();
+  void sendDrafts();
 }
 
 function wake() {
@@ -374,9 +401,12 @@ function wake() {
   void refresh();
   wait = 2000;
   void pump();
+  void finishDeletes();
+  void sendDrafts();
 }
 
 export async function start() {
+  hidden.value = new Set(pendingDeletes());
   await reloadOutbox();
   const saved = await cacheGet<{ notes: Note[]; full: string[]; settings: Settings | null }>('notes').catch(() => undefined);
   if (saved?.notes.length) {
