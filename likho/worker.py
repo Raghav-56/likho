@@ -82,16 +82,16 @@ class Worker:
             except LeaseLost:
                 pass
 
-    def tick(self) -> bool:
-        self.local.unload_if_idle()
-        if jobs := self.store.claim(gpu=True):
+    def tick(self, *, gpu: bool | None = None) -> bool:
+        if gpu is not True:
+            self.local.unload_if_idle()
+        if gpu is not False and (jobs := self.store.claim(gpu=True)):
             from .kaggle import KaggleBatch
 
-            self.local.close()
             with self._heartbeat(jobs):
                 KaggleBatch(self, self.kaggle_runner).process(jobs)
             return True
-        if jobs := self.store.claim():
+        if gpu is not True and (jobs := self.store.claim()):
             job = jobs[0]
             with self._heartbeat(jobs), self._handle_failure(job):
                 self._run(job)
@@ -191,15 +191,22 @@ def serve_worker(config: Config) -> int:
             from .kaggle import ComputeRunner
 
             ComputeRunner(config).recover()
-        LOG.info("Worker is ready.")
-        try:
+        def lane(gpu: bool):
             while not stopping.is_set():
                 try:
-                    if not worker.tick():
+                    if not worker.tick(gpu=gpu):
                         stopping.wait(config.poll_seconds)
                 except sqlite3.Error as exc:
                     LOG.error("SQLite is unavailable (%s). Retrying.", type(exc).__name__)
                     stopping.wait(2)
+
+        remote = Thread(target=lane, args=(True,), name="likho-kaggle")
+        remote.start()
+        LOG.info("Local and Kaggle lanes are ready.")
+        try:
+            lane(False)
         finally:
+            stopping.set()
+            remote.join()
             worker.close()
         return 0
