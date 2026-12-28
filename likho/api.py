@@ -19,6 +19,7 @@ from starlette.responses import JSONResponse, Response, StreamingResponse
 
 from .auth import SESSION_COOKIE, SESSION_SECONDS, RateLimited, Sessions, same_origin
 from .config import ChoicesPatch, Config, RunRequest, Urgency
+from .push import Endpoint, Push, Subscription
 from .store import TERMINAL, Store, UploadError, validate_choices
 
 MAX_FILES = 12
@@ -121,6 +122,8 @@ def create_app(config: Config | None = None) -> FastAPI:
     store = Store(config)
     app = FastAPI(title="Likho", docs_url=None, redoc_url=None, openapi_url=None)
     sessions = Sessions(store)
+    notifications = Push(store)
+    notifications.public_key()
     app.add_middleware(RequestLimits, token=config.token(), max_bytes=config.max_bytes, sessions=sessions)
     # Limit simultaneously spooled multipart bodies on this single-host service.
     upload_slots = asyncio.Semaphore(2)
@@ -287,6 +290,23 @@ def create_app(config: Config | None = None) -> FastAPI:
         stem = re.sub(r"[^a-zA-Z0-9._-]", "_", Path(note["filename"]).stem).strip("._") or "transcript"
         return Response(render_export(run, kind), media_type=EXPORTS[kind],
                         headers={"Content-Disposition": f'attachment; filename="{stem}.{kind}"'})
+
+    @app.get("/api/push/key")
+    def push_key():
+        return {"key": notifications.public_key()}
+
+    @app.post("/api/push/subscriptions", status_code=204)
+    def subscribe(subscription: Subscription):
+        try:
+            notifications.subscribe(subscription)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return Response(status_code=204)
+
+    @app.delete("/api/push/subscriptions", status_code=204)
+    def unsubscribe(subscription: Endpoint):
+        notifications.remove(subscription.endpoint)
+        return Response(status_code=204)
 
     @app.get("/api/events")
     async def events(request: Request):

@@ -106,3 +106,22 @@ CREATE TABLE IF NOT EXISTS signin_attempts (
 );
 
 CREATE INDEX IF NOT EXISTS signin_attempts_time ON signin_attempts(attempted_at);
+
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+    endpoint TEXT PRIMARY KEY,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    expires_at REAL
+);
+
+CREATE TABLE IF NOT EXISTS push_outbox (
+    run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+    endpoint TEXT NOT NULL REFERENCES push_subscriptions(endpoint) ON DELETE CASCADE,
+    payload TEXT NOT NULL,
+    ready_at REAL NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    sent_at REAL,
+    PRIMARY KEY (run_id, endpoint)
+);
+
+CREATE INDEX IF NOT EXISTS push_outbox_ready ON push_outbox(ready_at) WHERE sent_at IS NULL;

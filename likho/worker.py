@@ -17,6 +17,7 @@ import httpx
 from .audio import Audio, AudioError, Window, decode, summarize
 from .config import Config, Model
 from .engines import FakeEngine, HttpEngine, Interrupted, LocalEngine
+from .push import Push
 from .recognition import EngineError, Result
 from .store import LeaseLost, Store
 
@@ -222,12 +223,15 @@ def serve_worker(config: Config) -> int:
                 shutil.rmtree(old)
         worker = Worker(store, stopping)
         remote = Thread(target=run_lane, args=(worker, True), name="likho-kaggle")
+        notifications = Thread(target=Push(store).loop, args=(stopping,), name="likho-push")
         remote.start()
+        notifications.start()
         LOG.info("Local and Kaggle lanes are ready.")
         try:
             run_lane(worker, False)
         finally:
             stopping.set()
             remote.join()
+            notifications.join()
             worker.close()
         return 0

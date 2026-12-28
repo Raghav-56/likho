@@ -290,6 +290,14 @@ class Store:
         if not updated:
             raise LeaseLost
         self.changed(db, job["note_id"])
+        self._notify_terminal(db, job["id"], values.get("status"))
+
+    @staticmethod
+    def _notify_terminal(db: sqlite3.Connection, run_id: str, status: str | None) -> None:
+        if status in ("done", "failed"):
+            from .push import enqueue_push
+
+            enqueue_push(db, run_id, status, time.time())
 
     def progress(self, job: dict, **values) -> None:
         with self.connection(write=True) as db:
@@ -344,6 +352,7 @@ class Store:
                 updates = ", ".join(f"{name}=?" for name in values)
                 db.execute(f"UPDATE runs SET {updates} WHERE id=?", (*values.values(), job["id"]))
                 self.changed(db, job["note_id"])
+                self._notify_terminal(db, job["id"], values["status"])
             if gpu:
                 rows = [dict(row) for row in db.execute(
                     """SELECT r.*, n.duration_seconds, n.size_bytes, n.filename FROM runs r

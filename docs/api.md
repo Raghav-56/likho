@@ -117,7 +117,7 @@ Text export prefers the hand edit. Captions keep the engine's timed text because
 
 ## Notifications
 
-`GET /api/push/key` returns `{"key":"…"}`, the public VAPID key. `POST /api/push/subscriptions` takes the browser's `PushSubscription` JSON and returns 204. `DELETE /api/push/subscriptions` takes `{"endpoint":"…"}`. The push payload is `{"note_id":"…","filename":"…","status":"done"}` with no transcript text.
+`GET /api/push/key` returns `{"key":"…"}`, the public VAPID key. `POST /api/push/subscriptions` takes the browser's `PushSubscription` JSON and returns 204. `DELETE /api/push/subscriptions` takes `{"endpoint":"…"}`. The push payload is `{"run_id":"…","note_id":"…","filename":"…","status":"done"}`. Use the Run ID to deduplicate notifications and as the notification tag.
 
 ## Live updates
 

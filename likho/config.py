@@ -89,6 +89,7 @@ class Config:
     kaggle_setup_seconds: int = 300
     kaggle_start_timeout: int = 180
     kaggle_run_timeout: int = 900
+    push_subject: str = "mailto:likho@localhost"
     telegram_token: str = ""
     telegram_users: tuple[int, ...] = ()
     model_file: Path = Path(__file__).with_name("models.toml")
@@ -125,6 +126,7 @@ class Config:
             kaggle_setup_seconds=int(env.get("LIKHO_KAGGLE_SETUP_SECONDS", "300")),
             kaggle_start_timeout=int(env.get("LIKHO_KAGGLE_START_TIMEOUT", "180")),
             kaggle_run_timeout=int(env.get("LIKHO_KAGGLE_RUN_TIMEOUT", "900")),
+            push_subject=env.get("LIKHO_PUSH_SUBJECT", cls.push_subject),
             telegram_token=env.get("LIKHO_TELEGRAM_TOKEN", ""),
             telegram_users=tuple(int(user) for user in env.get("LIKHO_TELEGRAM_USERS", "").split(",")
                                  if user.strip()),
