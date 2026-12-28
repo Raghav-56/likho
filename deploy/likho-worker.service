@@ -1,0 +1,18 @@
+[Unit]
+Description=Likho transcription worker
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/.local/share/likho/app
+EnvironmentFile=%h/.config/likho/env
+ExecStart=%h/.local/share/likho/app/.venv/bin/likho worker
+Restart=always
+RestartSec=5
+# Long enough to cancel a Kaggle session cleanly.
+TimeoutStopSec=200
+Nice=10
+MemoryMax=6G
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target
