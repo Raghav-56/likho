@@ -36,7 +36,7 @@ Omit a field to use the saved default. Quick and Better choose Local and Best ch
 
 The abbreviated `note` here is the full note object below. Each part succeeds or fails on its own. Byte-identical files return the existing note and `duplicate: true`, with its runs and edits. Use rerun to apply new settings to an existing note. The original is durable when a part returns a note ID. Decoding happens in the worker, so corrupt, silent, or over-duration audio can appear as a failed run after upload. The default limits are 200 MB per file and 3 hours of decoded audio. Set `LIKHO_MAX_BYTES` to fit your proxy. For Cloudflare Free, set it below 100 MB and send one Note per request.
 
-`GET /api/notes?q=&limit=50&offset=0` returns `{"items": [Note, …]}`, most recent first. Search covers filenames, transcripts and edits. `limit` accepts 1 to 200. `GET /api/notes/{id}` returns one Note.
+`GET /api/notes?q=&limit=50&offset=0` returns `{"items": [Note, …]}`, most recent first. Search covers filenames, transcripts and edits. `limit` accepts 1 to 200. Add `view=summary` for lists: `segments` is empty and each text is cut to 300 characters. `GET /api/notes/{id}` returns one Note.
 
 ```json
 {
@@ -100,6 +100,8 @@ Status values are `queued`, `preparing`, `transcribing`, `waiting_for_gpu`, `don
 | `DELETE /api/notes/{id}` | Returns 204. Active work loses its claim. |
 | `GET /api/notes/{id}/audio` | Original bytes with HTTP range support. The browser's codec support determines whether it can play the original. |
 | `GET /api/notes/{id}/export/{format}?transcript_id=…` | Attachment. Formats are `txt`, `srt`, `vtt`, and `json`. Omit the ID for the shown transcript. Returns 409 if neither a completed transcript nor usable partial text is available. |
+
+A rerun that changes only `script` is finished when the response arrives. It spells the saved recognition again, as a new transcript without the old hand edit.
 
 Text export prefers the hand edit. Captions keep the engine's timed text because a hand edit does not provide new timing. JSON includes both and the transcript's provenance.
 

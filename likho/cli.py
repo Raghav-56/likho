@@ -10,6 +10,7 @@ import sqlite3
 import sys
 import time
 from contextlib import ExitStack
+from datetime import datetime
 from pathlib import Path
 
 import httpx
@@ -30,11 +31,14 @@ def parser() -> argparse.ArgumentParser:
     send.add_argument("--language", choices=("auto", "en", "hi", "hinglish"))
     send.add_argument("--script", choices=("auto", "devanagari", "roman"))
     send.add_argument("--quality", choices=("quick", "better", "best"))
+    send.add_argument("--urgency", choices=("now", "hour", "day"), help="How soon you need the text.")
     send.add_argument("--engine", choices=("local", "kaggle", "openai", "sarvam", "fake"))
     send.add_argument("--translate", action="store_true", default=None)
     send.add_argument("--wait", action="store_true")
     send.add_argument("--timeout", type=float, default=1200, help="Maximum seconds to wait for text.")
 
+    waiting = sub.add_parser("queue", help="See what is waiting, and when each note is due.")
+    waiting.add_argument("--json", action="store_true")
     listing = sub.add_parser("list", help="List recent notes.")
     listing.add_argument("--search", default="")
     listing.add_argument("--json", action="store_true")
@@ -80,11 +84,26 @@ def print_note(note: dict, as_json: bool = False) -> None:
         print(f'\nEnglish translation:\n{run["translation"]}')
 
 
+def print_queue(queue: dict, as_json: bool = False) -> None:
+    if as_json:
+        print(json.dumps(queue, ensure_ascii=False, indent=2))
+        return
+
+    def clock(value: str | None) -> str:
+        return datetime.fromisoformat(value).astimezone().strftime("%d %b %H:%M") if value else "unknown"
+
+    for item in queue["items"]:
+        print(f'{item["filename"]}  {item["quality"]}  {item["status"]}  '
+              f'expected {clock(item["estimated_ready_at"])}  due {clock(item["due_at"])}')
+    if not queue["items"]:
+        print("Nothing is waiting.")
+
+
 def send_notes(client: httpx.Client, arg: argparse.Namespace) -> int:
     from .api import MAX_FILES
 
     options = {}
-    for key in ("language", "script", "quality", "engine", "translate"):
+    for key in ("language", "script", "quality", "urgency", "engine", "translate"):
         if (value := getattr(arg, key)) is not None:
             options[key] = value
     pending = {}
@@ -199,6 +218,9 @@ def main() -> int:
                 else:
                     for note in notes:
                         print(f'{note["id"]}  {note["status"]}  {note["filename"]}')
+                return 0
+            if arg.command == "queue":
+                print_queue(checked(client.get("/api/queue")), arg.json)
                 return 0
             print_note(checked(client.get(f"/api/notes/{arg.id}")), arg.json)
             return 0

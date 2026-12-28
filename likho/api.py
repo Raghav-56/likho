@@ -3,19 +3,20 @@ from __future__ import annotations
 import asyncio
 import json
 import mimetypes
+import os
 import re
 import secrets
 import time
 from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers, UploadFile
-from starlette.responses import JSONResponse, Response, StreamingResponse
+from starlette.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
 
 from .auth import SESSION_COOKIE, SESSION_SECONDS, RateLimited, Sessions, same_origin
 from .config import ChoicesPatch, Config, RunRequest, Urgency
@@ -117,6 +118,11 @@ def _sse(event: str, payload: dict, event_id: int) -> str:
     return f"id: {event_id}\nevent: {event}\ndata: {json.dumps(payload)}\n\n"
 
 
+WEB = Path(os.environ.get("LIKHO_WEB_DIR") or Path(__file__).resolve().parents[1] / "web/dist").resolve()
+CONTENT_POLICY = ("default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; "
+                  "style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+
+
 def create_app(config: Config | None = None) -> FastAPI:
     config = config or Config.from_env()
     store = Store(config)
@@ -150,10 +156,6 @@ def create_app(config: Config | None = None) -> FastAPI:
         if not mime or mime == "application/octet-stream":
             mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
         return store.save(upload.file, name, mime, choices)
-
-    @app.get("/", response_class=HTMLResponse)
-    def home():
-        return "<!doctype html><html lang='en'><meta charset='utf-8'><title>Likho</title><h1>Likho</h1></html>"
 
     @app.get("/health")
     def health():
@@ -221,8 +223,9 @@ def create_app(config: Config | None = None) -> FastAPI:
     @app.get("/api/notes")
     def list_notes(q: Annotated[str, Query(max_length=512)] = "",
                    limit: Annotated[int, Query(ge=1, le=200)] = 50,
-                   offset: Annotated[int, Query(ge=0)] = 0):
-        return {"items": store.list_notes(q, limit, offset)}
+                   offset: Annotated[int, Query(ge=0)] = 0,
+                   view: Literal["full", "summary"] = "full"):
+        return {"items": store.list_notes(q, limit, offset, summary=view == "summary")}
 
     @app.get("/api/notes/{note_id}")
     def read_note(note_id: str):
@@ -394,5 +397,28 @@ def create_app(config: Config | None = None) -> FastAPI:
                     "segments": [part | {"id": index} for index, part in enumerate(run["segments"])]}
         kind = "txt" if kind == "text" else kind
         return Response(render_export(run | {"edited_text": None}, kind), media_type=EXPORTS[kind])
+
+    @app.post("/share")
+    async def missed_share():
+        # The installed app answers this itself. Reaching the server means its service worker was not running.
+        return RedirectResponse("/send?share=missed", status_code=303)
+
+    @app.get("/{path:path}")
+    def web_app(path: str):
+        if path.startswith(("api/", "v1/")):
+            raise HTTPException(404, "Not found.")
+        file = (WEB / path).resolve()
+        if not path or not file.is_relative_to(WEB) or not file.is_file():
+            if path.startswith("assets/") or not (WEB / "index.html").is_file():
+                raise HTTPException(404, "Not found." if path else "The web app is not built. See web/README.md.")
+            file = WEB / "index.html"
+        fixed = file.parent == WEB / "assets"
+        headers = {
+            "Cache-Control": "public, max-age=31536000, immutable" if fixed else "no-cache",
+            "Content-Security-Policy": CONTENT_POLICY, "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+        }
+        kind = "application/manifest+json" if file.suffix == ".webmanifest" else None
+        return FileResponse(file, headers=headers, media_type=kind)
 
     return app

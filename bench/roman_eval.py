@@ -126,8 +126,11 @@ def main():
     for key, text, pred in zip(keys, texts, output):
         words = tokens(text)
         slots = [loans.get(w) or set(hindi[w]) or {w} for w in words]
-        got = alignment(slots, tokens(pred)) if direct else tokens(pred)
-        assert len(words) == len(got), (key, words, got)
+        got = tokens(pred)
+        # A renderer that leaves a letter such as ऑ behind splits its word, so align it like direct output.
+        if direct or len(got) != len(words):
+            got = alignment(slots, got)
+        assert len(words) == len(got), (key, len(words), len(got))
         for w, token, slot in zip(words, got, slots):
             if w in loans:
                 group = 'loans'

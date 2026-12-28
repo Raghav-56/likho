@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 import re
 import subprocess
@@ -12,7 +13,9 @@ from pathlib import Path
 import numpy as np
 
 from .recognition import Cue, Result
+from .roman import romanize
 
+LOG = logging.getLogger(__name__)
 RATE = 16_000
 ENERGY_BLOCK = RATE // 10
 SILENCE_RMS = 32
@@ -210,25 +213,14 @@ def joined(windows: list[Window], results: dict[int, Result], *, translate: bool
     return output
 
 
-def romanize(text: str) -> str:
-    from indic_transliteration import sanscript
-
-    # Convert only Devanagari runs so code-switched English keeps its spelling.
-    def convert(match: re.Match) -> str:
-        source = match[0].replace("।", ".").replace("॥", ".")
-        output = sanscript.transliterate(source, sanscript.DEVANAGARI, sanscript.IAST)
-        output = output.translate(str.maketrans({"ā": "aa", "ī": "ee", "ū": "oo", "ś": "sh", "ṣ": "sh"}))
-        output = output.replace("ṃ", "n").replace("ṁ", "n").replace("~", "n")
-        output = re.sub(r"([bcdfghjklmnpqrstvwxyzṅñṭḍṇṛḷ])a\b", r"\1", output)
-        return "".join(c for c in unicodedata.normalize("NFKD", output) if not unicodedata.combining(c))
-
-    return re.sub(r"[\u0900-\u097f]+", convert, text)
-
-
 def summarize(windows: list[Window], results: dict[int, Result], script: str, translate: bool) -> dict:
     cues = joined(windows, results)
     if script == "roman":
-        cues = [Cue(part.start, part.end, romanize(part.text)) for part in cues]
+        try:
+            cues = [Cue(part.start, part.end, romanize(part.text)) for part in cues]
+        except Exception:
+            # Hindi letters are still useful. output_script tells the reader which letters they got.
+            LOG.exception("Could not write the Transcript in Roman letters.")
     text = _text(cues)
     detected = [
         result.language for _, result in sorted(results.items())

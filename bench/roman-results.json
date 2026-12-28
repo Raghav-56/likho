@@ -1,0 +1,214 @@
+{
+  "ids": [
+    "hi-clean-6892699137407228570",
+    "hi-clean-533946222103008669",
+    "hi-clean-4558002175712368489",
+    "hi-clean-5956554166903472780",
+    "hi-clean-16915285699866995203",
+    "hi-clean-13902416687331096916",
+    "hi-clean-18245634017773510582",
+    "hi-clean-5710197895832272669",
+    "hi-clean-15540247564991528997",
+    "hi-clean-11014623647783711221",
+    "hi-monsoon-17179811_522_36_529_77",
+    "hi-monsoon-12958423_317_1_325_65",
+    "hi-monsoon-13511290_320_43_332_46",
+    "hi-monsoon-34442936_685_32_694_74",
+    "hi-monsoon-37816215_418_77_431_79",
+    "hi-monsoon-95929811_243_54_247_35",
+    "hi-monsoon-11992634_939_27_947_7",
+    "hi-monsoon-85967944_364_38_368_7",
+    "hi-monsoon-42230451_240_15_252_78",
+    "hi-monsoon-93162446_156_57_161_91",
+    "hinglish-clean-360746_4oLp3bc9OSJbDrwM_0064",
+    "hinglish-clean-598753_406yMKxIdSDHRf8H_0091",
+    "hinglish-clean-610773_nImMxiSAAmCMR3yi_0041",
+    "hinglish-clean-318923_NhV290ew2hDJfVqc_0093",
+    "hinglish-clean-103725_UO5ZLDtkc8QMi9Hk_0009",
+    "hinglish-clean-146881_TkzR0GrQyK0vSTuj_0037",
+    "hinglish-clean-598753_406yMKxIdSDHRf8H_0028",
+    "hinglish-clean-137494_fpL6MBSZsci9dyAn_0086",
+    "hinglish-clean-921151_kvxzesc5pGxL6dnk_0030",
+    "hinglish-clean-656144_VU6OA7HUqTpQNtm2_0013",
+    "hinglish-clean-408467_5baFeyjOxK8JQnNG_0068",
+    "hinglish-clean-598753_406yMKxIdSDHRf8H_0022",
+    "hinglish-clean-628028_K8YJLqIcMPJ5GftE_0078",
+    "hinglish-clean-791308_kGQKLyQ1HtnUNL1d_0004",
+    "hinglish-clean-318923_NhV290ew2hDJfVqc_0044",
+    "hinglish-clean-453832_n3lwFhZkSdbJkOa0_0063",
+    "hinglish-clean-453832_n3lwFhZkSdbJkOa0_0000",
+    "hinglish-clean-388577_LPGZ2Jo8uBX4sx76_0099",
+    "hinglish-clean-521245_Psh5UDSFbhWLZ3gk_0175",
+    "hinglish-clean-323507_HgEJsLGKNWSFl8T7_0054",
+    "hinglish-clean-508088_RRrEfkw4Rh5TdJkS_0034",
+    "hinglish-clean-408467_5baFeyjOxK8JQnNG_0039",
+    "hinglish-clean-656144_VU6OA7HUqTpQNtm2_0029",
+    "hinglish-clean-118638_nJfFvNUB8tQkaGgp_0035",
+    "hinglish-clean-834022_lHGLSlYIb1clRBRF_0030",
+    "hinglish-clean-656144_VU6OA7HUqTpQNtm2_0034",
+    "hinglish-clean-478254_aVTioioyNUVPGF4t_0136",
+    "hinglish-clean-388577_LPGZ2Jo8uBX4sx76_0034",
+    "hinglish-clean-408467_5baFeyjOxK8JQnNG_0091",
+    "hinglish-clean-957491_4xyIm2P6Xzlin341_0140",
+    "hinglish-clean-628028_K8YJLqIcMPJ5GftE_0034",
+    "hinglish-clean-161768_ZQC2TFqLsvNDq9bP_0012",
+    "hinglish-clean-478254_aVTioioyNUVPGF4t_0000",
+    "hinglish-clean-610773_nImMxiSAAmCMR3yi_0068",
+    "hinglish-support-banking-725bcc8ef5184ef6",
+    "hinglish-support-airline-9156e123517547b6",
+    "hinglish-support-e-1290df4c9a1c1cd2",
+    "hinglish-support-airline-8dfa76120313c67b",
+    "hinglish-support-e-350d9b11d9505e1b",
+    "hinglish-support-airline-7e13798e4ceb4edd"
+  ],
+  "methods": {
+    "baseline": {
+      "load_s": 2.1080486476421356e-05,
+      "first_s_per_100": 0.021464907745190706,
+      "cached_s_per_100": 7.205735450672312e-05,
+      "peak_mib": 24.21875,
+      "tokens": 1055,
+      "unique": 521,
+      "scores": {
+        "frequent": {
+          "n": 567,
+          "match": 499
+        },
+        "loans": {
+          "n": 204,
+          "match": 10
+        },
+        "latin": {
+          "n": 18,
+          "match": 18
+        }
+      }
+    },
+    "rules": {
+      "load_s": 0.31189212668687105,
+      "first_s_per_100": 0.01694083310910876,
+      "cached_s_per_100": 6.397003175523044e-05,
+      "peak_mib": 41.41796875,
+      "tokens": 1055,
+      "unique": 521,
+      "scores": {
+        "frequent": {
+          "n": 567,
+          "match": 511
+        },
+        "loans": {
+          "n": 204,
+          "match": 180
+        },
+        "latin": {
+          "n": 18,
+          "match": 18
+        }
+      }
+    },
+    "xlit": {
+      "load_s": 0.3162122340872884,
+      "first_s_per_100": 0.3972135276767597,
+      "cached_s_per_100": 6.6415570076043e-05,
+      "peak_mib": 85.19921875,
+      "tokens": 1055,
+      "unique": 521,
+      "scores": {
+        "frequent": {
+          "n": 567,
+          "match": 389
+        },
+        "loans": {
+          "n": 204,
+          "match": 150
+        },
+        "latin": {
+          "n": 18,
+          "match": 18
+        }
+      }
+    },
+    "hybrid": {
+      "load_s": 0.5345129184424877,
+      "first_s_per_100": 0.26157671585679054,
+      "cached_s_per_100": 6.63322365679447e-05,
+      "peak_mib": 103.9140625,
+      "tokens": 1055,
+      "unique": 521,
+      "scores": {
+        "frequent": {
+          "n": 567,
+          "match": 389
+        },
+        "loans": {
+          "n": 204,
+          "match": 190
+        },
+        "latin": {
+          "n": 18,
+          "match": 18
+        }
+      }
+    },
+    "swift": {
+      "peak_mib": 466.8125,
+      "tokens": 1068,
+      "load_s": 0.42355691362172365,
+      "first_s_per_100": 7.4865355459826715,
+      "scores": {
+        "frequent": {
+          "n": 567,
+          "match": 520
+        },
+        "loans": {
+          "n": 204,
+          "match": 180
+        },
+        "latin": {
+          "n": 18,
+          "match": 14
+        }
+      }
+    },
+    "apex": {
+      "peak_mib": 1729.6640625,
+      "tokens": 1063,
+      "load_s": 2.043983087000015,
+      "first_s_per_100": 2.1627805035747683,
+      "scores": {
+        "frequent": {
+          "n": 567,
+          "match": 525
+        },
+        "loans": {
+          "n": 204,
+          "match": 187
+        },
+        "latin": {
+          "n": 18,
+          "match": 11
+        }
+      }
+    },
+    "prime": {
+      "peak_mib": 3132.359375,
+      "tokens": 1041,
+      "load_s": 3.588900883000008,
+      "first_s_per_100": 4.11966736657061,
+      "scores": {
+        "frequent": {
+          "n": 567,
+          "match": 515
+        },
+        "loans": {
+          "n": 204,
+          "match": 182
+        },
+        "latin": {
+          "n": 18,
+          "match": 9
+        }
+      }
+    }
+  }
+}

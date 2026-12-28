@@ -124,7 +124,7 @@ def test_api_preserves_transcripts_edits_and_exports(config):
         assert final["shown_transcript_id"] == new["id"] != first["id"]
         assert original["text"] == first["text"] and original["edited_text"] == "Hand edit"
         assert new["script"] == "roman" and new["translation"] == "This is a test transcript."
-        assert "pareekshan" in new["text"]
+        assert "parikshan" in new["text"]
         assert client.get(path + "/export/txt", params={"transcript_id": first["id"]},
                           headers=headers).text == "Hand edit\n"
         assert "00:00:00,000 --> 00:00:01,000" in client.get(path + "/export/srt", headers=headers).text
@@ -183,7 +183,7 @@ def test_seam_keeps_words_with_jitter_and_intentional_repeats():
         assert summarize(windows, results, "auto", False)["text"] == "we go go now please"
         captions = joined(windows, results)
         assert all(left.end <= right.start for left, right in zip(captions, captions[1:], strict=False))
-    assert romanize("नमस्ते, मैं यहाँ हूँ। Keep this.") == "namaste, main yahaan hoon. Keep this."
+    assert romanize("नमस्ते, मैं यहाँ हूँ। Keep this.") == "namaste, main yahan hun. Keep this."
 
 
 def test_sigkill_worker_resumes_existing_chunk(config):

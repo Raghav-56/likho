@@ -97,7 +97,6 @@ class Config:
     telegram_users: tuple[int, ...] = ()
     model_file: Path = Path(__file__).with_name("models.toml")
     model_directory: Path | None = None
-    roman_assets: Path | None = None
 
     @classmethod
     def from_env(cls) -> Config:
@@ -137,7 +136,6 @@ class Config:
                                  if user.strip()),
             model_file=Path(env.get("LIKHO_MODELS", cls.model_file)).expanduser(),
             model_directory=Path(env["LIKHO_MODEL_DIR"]).expanduser() if env.get("LIKHO_MODEL_DIR") else None,
-            roman_assets=Path(env["LIKHO_ROMAN_ASSETS"]).expanduser() if env.get("LIKHO_ROMAN_ASSETS") else None,
         )
 
     def __post_init__(self) -> None:

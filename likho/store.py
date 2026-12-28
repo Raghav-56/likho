@@ -17,6 +17,7 @@ from .config import Choices, ChoicesPatch, Config, Defaults, RunRequest, Urgency
 from .queueing import URGENCY_SECONDS, batch_start, gpu_lane, remaining
 
 ACTIVE = ("queued", "preparing", "transcribing", "waiting_for_gpu")
+SUMMARY_CHARACTERS = 300
 TERMINAL = ("done", "failed", "cancelled")
 
 
@@ -188,9 +189,39 @@ class Store:
             ).fetchone()
             if existing:
                 return existing["id"]
-            run_id = self._new_run(db, note_id, choices, time.time())
+            run_id = self._respell(db, note_id, choices) or self._new_run(db, note_id, choices, time.time())
             self.changed(db, note_id)
             return run_id
+
+    def _respell(self, db: sqlite3.Connection, note_id: str, choices: Choices) -> str | None:
+        """Only the Script changed, so write the saved recognition again instead of repeating it."""
+        from .audio import Window, summarize
+        from .recognition import Result
+
+        source = db.execute(
+            """SELECT * FROM runs WHERE note_id=? AND preview_for IS NULL AND status='done'
+               AND engine=? AND language=? AND quality=? AND translate=? AND fallback_reason IS NULL
+               ORDER BY rowid DESC LIMIT 1""",
+            (note_id, choices.engine, choices.language, choices.quality, choices.translate),
+        ).fetchone()
+        if not source or source["script"] == choices.script or not source["chunk_plan"]:
+            return None
+        windows = [Window(**window) for window in json.loads(source["chunk_plan"])]
+        saved = db.execute("SELECT chunk_index, result FROM chunks WHERE run_id=?", (source["id"],)).fetchall()
+        results = {row["chunk_index"]: Result.unpack(json.loads(row["result"])) for row in saved}
+        if len(results) != len(windows):
+            return None
+        now = time.time()
+        copy = dict(source) | summarize(windows, results, choices.script, choices.translate) | {
+            "id": uuid4().hex, "script": choices.script, "edited_text": None, "urgency": choices.urgency,
+            "created_at": now, "started_at": now, "finished_at": now, "elapsed_seconds": 0, "due_at": now,
+        }
+        db.execute(f"INSERT INTO runs({','.join(copy)}) VALUES ({','.join('?' * len(copy))})", (*copy.values(),))
+        db.execute(
+            "INSERT INTO chunks(run_id,chunk_index,result) SELECT ?,chunk_index,result FROM chunks WHERE run_id=?",
+            (copy["id"], source["id"]),
+        )
+        return copy["id"]
 
     def edit(self, note_id: str, run_id: str, text: str | None) -> bool:
         with self.connection(write=True) as db:
@@ -257,7 +288,7 @@ class Store:
             row = db.execute("SELECT * FROM notes WHERE id=?", (note_id,)).fetchone()
             return self._note(db, row, self._forecast(db)[0]) if row else None
 
-    def list_notes(self, query: str, limit: int, offset: int) -> list[dict]:
+    def list_notes(self, query: str, limit: int, offset: int, *, summary: bool = False) -> list[dict]:
         with self.connection(snapshot=True) as db:
             rows = db.execute(
                 """SELECT notes.* FROM notes
@@ -270,7 +301,13 @@ class Store:
                 (query, query, query, query, limit, offset),
             ).fetchall()
             forecasts, _, _ = self._forecast(db)
-            return [self._note(db, row, forecasts) for row in rows]
+            notes = [self._note(db, row, forecasts) for row in rows]
+        if summary:
+            for run in (run for note in notes for run in note["transcripts"]):
+                run["segments"] = []
+                for key in ("text", "edited_text", "translation"):
+                    run[key] = run[key] and run[key][:SUMMARY_CHARACTERS]
+        return notes
 
     def run(self, run_id: str) -> dict | None:
         with self.connection() as db:
