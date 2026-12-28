@@ -69,11 +69,14 @@ class KaggleBatch:
             prepared = {}
             for job in jobs:
                 with self.worker._handle_failure(job, gpu=True):
-                    model = self.config.model("best", job["language"], job["script"])
-                    if job["translate"] and not model.translation and job["language"] != "en":
-                        raise EngineError("The Kaggle model cannot translate this language.", retry=False)
+                    model = self.config.model("best", job["language"])
+                    if job["translate"] and not model.translation:
+                        model = self.config.fallback_model("best", job["language"])
+                        if not model or not model.translation:
+                            raise EngineError("The Kaggle model cannot translate this language.", retry=False)
                     audio = self.worker.decode_job(job, work / f"{job['id']}.wav")
-                    windows = audio.windows(overlap=True)
+                    words = model.runtime == "faster-whisper"
+                    windows = audio.windows(overlap=words, seconds=24 if words else 12)
                     results = self.worker.prepare(job, audio, windows, model.id, model.revision, gpu=True)
                     for index, window in enumerate(windows):
                         if index not in results and audio.quiet(window):
@@ -115,7 +118,7 @@ class KaggleBatch:
                 index_map[task_id] = (item, index)
                 tasks.append({
                     "id": task_id, "archive": name, "file": task_id + ".wav",
-                    "model_id": item.model.id, "revision": item.model.revision,
+                    "model_id": item.model.id, "revision": item.model.revision, "runtime": item.model.runtime,
                     "compute_type": item.model.compute_type, "beam_size": item.model.beam_size,
                     "language": whisper_language(item.model.inference_language or item.job["language"]),
                     "translate": bool(item.job["translate"]), "initial_prompt": item.model.initial_prompt,
@@ -128,6 +131,7 @@ class KaggleBatch:
     def _submit(self, work: Path, prepared: dict[str, Prepared]) -> None:
         batch_id = "likho-" + uuid4().hex[:16]
         finished, remote_errors = set(), set()
+        rejected = {}
         index_map = {}
 
         def update(payload: dict) -> None:
@@ -147,7 +151,10 @@ class KaggleBatch:
                     self.worker.checkpoint(item.job, item.windows, item.results, index, result, gpu=True)
                 except LeaseLost:
                     prepared.pop(item.job["id"], None)
-                finished.add(key)
+                except EngineError as exc:
+                    rejected[item.job["id"]] = exc
+                else:
+                    finished.add(key)
 
         failure = None
         try:
@@ -167,6 +174,8 @@ class KaggleBatch:
         failures = {index_map[key][0].job["id"] for key in (index_map.keys() - finished) | remote_errors}
         for item in prepared.values():
             with self.worker._handle_failure(item.job, gpu=True):
+                if item.job["id"] in rejected:
+                    raise rejected[item.job["id"]]
                 if len(item.results) == len(item.windows):
                     self.worker.complete(item.job, item.results)
                 elif failure is not None:

@@ -17,6 +17,7 @@ import numpy as np
 from .audio import RATE
 from .config import Config, Model
 from .recognition import Cue, EngineError, Result, transcribe_whisper, whisper_language
+from .transducer import Transducer
 
 LOG = logging.getLogger(__name__)
 
@@ -40,14 +41,22 @@ def _local_model(pipe, spec: Model, threads: int, parent: int) -> None:
         if os.getppid() != parent:
             return
     try:
-        from faster_whisper import WhisperModel
+        if spec.runtime in ("sherpa-streaming", "sherpa-offline"):
+            decode = Transducer(spec, threads).transcribe
+        elif spec.runtime == "faster-whisper":
+            from functools import partial
 
-        model = WhisperModel(spec.path or spec.id, revision=spec.revision, device="cpu",
-                             cpu_threads=threads, compute_type=spec.compute_type, num_workers=1)
+            from faster_whisper import WhisperModel
+
+            whisper = WhisperModel(spec.path or spec.id, revision=spec.revision, device="cpu",
+                                   cpu_threads=threads, compute_type=spec.compute_type, num_workers=1)
+            decode = partial(transcribe_whisper, whisper)
+        else:
+            raise ValueError("This model requires GPU inference.")
         pipe.send(("ready", None))
         for samples, options in iter(pipe.recv, None):
             audio = np.frombuffer(samples, dtype="<i2").astype(np.float32) / 32768.0
-            result = transcribe_whisper(model, audio, **options)
+            result = decode(audio, **options)
             pipe.send(("result", result))
     except EOFError:
         pass
@@ -89,7 +98,7 @@ class LocalEngine:
 
     def transcribe(self, samples: bytes, job: dict, model: Model) -> Result:
         if job["translate"] and not model.translation and job["language"] != "en":
-            raise EngineError("This local model does not support English translation.", retry=False, fallback=False)
+            raise EngineError("This local model does not support English translation.", retry=False)
         if model != self.model or not self.process or not self.process.is_alive():
             self.close()
             context = multiprocessing.get_context("spawn")
@@ -226,11 +235,7 @@ class HttpEngine:
         url = "https://api.sarvam.ai/speech-to-text"
         key = {"api-subscription-key": self.config.sarvam_key}
         language = {"auto": "unknown", "hi": "hi-IN", "hinglish": "hi-IN", "en": "en-IN"}[job["language"]]
-        mode = "transcribe"
-        if job["script"] == "roman" and job["language"] != "en":
-            mode = "translit"
-        elif job["language"] == "hinglish":
-            mode = "codemix"
+        mode = "codemix" if job["language"] == "hinglish" else "transcribe"
         data = {"model": self.config.sarvam_model, "language_code": language, "mode": mode,
                 "input_audio_codec": "wav"}
         if self.config.sarvam_model == "saaras:v4":

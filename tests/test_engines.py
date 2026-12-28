@@ -18,7 +18,7 @@ def test_kaggle_batches_and_resumes_by_run_id(tmp_path):
     config = Config(directory=tmp_path, kaggle_notebook="owner/private", kaggle_batch_seconds=0,
                     retry_seconds=0, poll_seconds=0.02)
     store = Store(config)
-    one, _, first = upload(store, sample(51), quality="best", preview=False)
+    one, _, first = upload(store, sample(25), quality="best", preview=False)
     two, _, second = upload(store, sample(pitch=350), quality="best", preview=False)
 
     class FakeRunner:
@@ -38,8 +38,7 @@ def test_kaggle_batches_and_resumes_by_run_id(tmp_path):
                 if len(self.batches) == 1 and key == first + ".1":
                     continue
                 message = "second note" if key.startswith(second) else "first note"
-                results[key] = Result("en", words=[Cue(2.5 if key.endswith(".2") else 0.2,
-                                                        2.8 if key.endswith(".2") else 0.5, message)]).pack()
+                results[key] = Result("en", words=[Cue(0.2, 0.5, message)]).pack()
             update({"batch_id": "another-batch", "results": results})
             update({"batch_id": batch_id, "results": results})
             return 20
@@ -126,7 +125,7 @@ def test_http_engine_formats_and_keys(tmp_path):
         assert request.headers["api-subscription-key"] == "example"
         if b"\r\ntranslate\r\n" in body:
             return httpx.Response(200, json={"transcript": "Hello"})
-        assert b"\r\ntranslit\r\n" in body
+        assert b"\r\ncodemix\r\n" in body
         return httpx.Response(200, json={"transcript": "Namaste", "language_code": "hi-IN",
                                         "segments": [{"start": 0.0, "end": 0.3, "text": "Namaste"}]})
 

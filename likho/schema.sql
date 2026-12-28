@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS runs (
     engine TEXT NOT NULL,
     route_engine TEXT NOT NULL,
     route_quality TEXT NOT NULL,
+    route_variant INTEGER NOT NULL DEFAULT 0,
     actual_engine TEXT,
     language TEXT NOT NULL,
     detected_language TEXT,

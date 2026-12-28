@@ -52,12 +52,15 @@ class Choices(Defaults):
 class Model:
     id: str
     revision: str
-    compute_type: str
-    beam_size: int
+    compute_type: str = "int8"
+    beam_size: int = 1
     translation: bool = True
     path: str | None = None
     inference_language: str | None = None
     initial_prompt: str | None = None
+    runtime: str = "faster-whisper"
+    realtime_factor: float = 0.25
+    license: str = "MIT"
 
 
 @dataclass(frozen=True)
@@ -93,6 +96,8 @@ class Config:
     telegram_token: str = ""
     telegram_users: tuple[int, ...] = ()
     model_file: Path = Path(__file__).with_name("models.toml")
+    model_directory: Path | None = None
+    roman_assets: Path | None = None
 
     @classmethod
     def from_env(cls) -> Config:
@@ -131,6 +136,8 @@ class Config:
             telegram_users=tuple(int(user) for user in env.get("LIKHO_TELEGRAM_USERS", "").split(",")
                                  if user.strip()),
             model_file=Path(env.get("LIKHO_MODELS", cls.model_file)).expanduser(),
+            model_directory=Path(env["LIKHO_MODEL_DIR"]).expanduser() if env.get("LIKHO_MODEL_DIR") else None,
+            roman_assets=Path(env["LIKHO_ROMAN_ASSETS"]).expanduser() if env.get("LIKHO_ROMAN_ASSETS") else None,
         )
 
     def __post_init__(self) -> None:
@@ -154,11 +161,30 @@ class Config:
                 supported.append(engine)
         return tuple(supported)
 
-    def model(self, quality: Quality, language: Language = "auto", script: Script = "auto") -> Model:
+    def model(self, quality: Quality, language: Language = "auto") -> Model:
+        return self._select_model("picks", quality, language)
+
+    def fallback_model(self, quality: Quality, language: Language = "auto") -> Model | None:
+        return self._select_model("fallbacks", quality, language)
+
+    def _select_model(self, kind: str, quality: Quality, language: Language) -> Model | None:
         with self.model_file.open("rb") as source:
-            models = tomllib.load(source)
-        group = models.get(language, {})
-        return Model(**group.get(script, {}).get(quality, group.get(quality, models[quality])))
+            table = tomllib.load(source)
+        if "models" in table:
+            catalog = table[kind]
+            key = catalog.get(language, {}).get(quality, catalog.get("auto", {}).get(quality))
+            if key is None:
+                return None
+            fields = dict(table["models"][key])
+        elif kind == "picks":
+            fields = dict(table.get(language, {}).get(quality, table[quality]))
+        else:
+            return None
+        if not fields.get("path") and self.model_directory:
+            saved = self.model_directory / fields["id"].replace("/", "_")
+            if saved.is_dir():
+                fields["path"] = str(saved)
+        return Model(**fields)
 
     def token(self) -> str:
         if token := os.environ.get("LIKHO_API_TOKEN"):

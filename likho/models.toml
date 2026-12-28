@@ -1,31 +1,101 @@
-[quick]
+# The pinned choices follow the ARM and T4 comparisons in bench/.
+[models.base]
 id = "Systran/faster-whisper-base"
 revision = "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66"
 compute_type = "int8"
 beam_size = 1
+realtime_factor = 0.21
 
-[better]
+[models.small]
 id = "Systran/faster-whisper-small"
 revision = "536b0662742c02347bc0e980a01041f333bce120"
 compute_type = "int8"
 beam_size = 3
+realtime_factor = 0.4
 
-[best]
-id = "Systran/faster-whisper-large-v3"
-revision = "edaa852ec7e145841d8ffdb056a99866b5f0a478"
-compute_type = "float16"
+[models.tiny]
+id = "Systran/faster-whisper-tiny"
+revision = "d90ca5fe260221311c53c58e660288d3deb8d356"
+compute_type = "int8"
 beam_size = 1
+realtime_factor = 0.16
 
-[en.quick]
+[models.base-en]
 id = "Systran/faster-whisper-base.en"
 revision = "3d3d5dee26484f91867d81cb899cfcf72b96be6c"
 compute_type = "int8"
 beam_size = 1
-translation = false
+realtime_factor = 0.21
 
-[en.better]
+[models.small-en]
 id = "Systran/faster-whisper-small.en"
 revision = "d1d751a5f8271d482d14ca55d9e2deeebbae577f"
 compute_type = "int8"
 beam_size = 1
+realtime_factor = 0.4
+
+[models.parakeet]
+id = "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
+revision = "1b9656b62082e659d631466eedad15e7fa75b2e0"
+runtime = "sherpa-offline"
+realtime_factor = 0.07
 translation = false
+license = "CC-BY-4.0"
+
+[models.nemotron]
+id = "csukuangfj2/sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-1120ms-int8-2026-06-11"
+revision = "cba1c96ca5ef0e8393b50584ae153a79145dc492"
+runtime = "sherpa-streaming"
+realtime_factor = 0.21
+translation = false
+license = "OpenMDW-1.1"
+
+[models.qwen]
+id = "Qwen/Qwen3-ASR-1.7B-hf"
+revision = "bcd2b5b7f32b480ab5790554cfa8347f246a14f3"
+runtime = "qwen"
+compute_type = "float16"
+realtime_factor = 0.54
+translation = false
+license = "Apache-2.0"
+
+[models.large-v3]
+id = "Systran/faster-whisper-large-v3"
+revision = "edaa852ec7e145841d8ffdb056a99866b5f0a478"
+compute_type = "float16"
+beam_size = 1
+realtime_factor = 0.32
+
+[picks.auto]
+quick = "base"
+better = "small"
+best = "qwen"
+
+[picks.en]
+quick = "parakeet"
+better = "parakeet"
+
+[picks.hi]
+quick = "nemotron"
+better = "nemotron"
+
+[picks.hinglish]
+quick = "nemotron"
+better = "nemotron"
+
+[fallbacks.auto]
+quick = "tiny"
+better = "base"
+best = "large-v3"
+
+[fallbacks.en]
+quick = "base-en"
+better = "small-en"
+
+[fallbacks.hi]
+quick = "base"
+better = "small"
+
+[fallbacks.hinglish]
+quick = "base"
+better = "small"

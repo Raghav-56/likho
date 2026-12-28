@@ -40,9 +40,9 @@ class Audio:
     def duration(self) -> float:
         return self.frames / RATE
 
-    def windows(self, *, overlap: bool) -> list[Window]:
+    def windows(self, *, overlap: bool, seconds: int = 24) -> list[Window]:
         # Keep a full window under the synchronous providers' 30-second limit.
-        core_max = 24 * RATE
+        core_max = seconds * RATE
         pad = 2 * RATE if overlap else 0
         windows = []
         start = 0

@@ -18,7 +18,7 @@ from .audio import Audio, AudioError, Window, decode, summarize
 from .config import Config, Model
 from .engines import FakeEngine, HttpEngine, Interrupted, LocalEngine
 from .push import Push
-from .recognition import EngineError, Result
+from .recognition import EngineError, Result, invalid_output
 from .store import LeaseLost, Store
 
 LOG = logging.getLogger(__name__)
@@ -120,20 +120,21 @@ class Worker:
                                       retry=False)
                 raise EngineError("The requested engine is disabled.", retry=False)
 
-            windows = audio.windows(overlap=engine in ("local", "kaggle"))
-            if engine == "kaggle":
-                self.store.wait_for_gpu(job, audio.duration, [asdict(window) for window in windows])
-                return
-
             model = None
             if engine == "local":
                 quality = "better" if job["route_quality"] == "best" else job["route_quality"]
-                model = self.config.model(quality, job["language"], job["script"])
+                select = self.config.fallback_model if job["route_variant"] else self.config.model
+                model = select(quality, job["language"])
+                if not model:
+                    raise EngineError("The Local model is not configured.", retry=False)
                 identity = (model.id, model.revision)
             elif engine == "fake":
                 identity = (self.fake.id, self.fake.revision)
             else:
                 identity = self.http.identity(job)
+
+            words = bool(model and model.runtime == "faster-whisper")
+            windows = audio.windows(overlap=words, seconds=24 if words or not model else 12)
 
             results = self.prepare(job, audio, windows, *identity)
             for index, window in enumerate(windows):
@@ -158,6 +159,8 @@ class Worker:
 
     def checkpoint(self, job: dict, windows: list[Window], results: dict[int, Result],
                    index: int, result: Result, *, gpu: bool = False) -> None:
+        if reason := invalid_output(result):
+            raise EngineError(reason, retry=False)
         summary = summarize(windows, results | {index: result}, job["script"], job["translate"])
         if gpu:
             summary["status"] = "transcribing"

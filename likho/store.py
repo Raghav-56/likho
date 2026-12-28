@@ -57,6 +57,8 @@ class Store:
             db.executescript(Path(__file__).with_name("schema.sql").read_text())
         with self.connection(write=True) as db:
             fields = {row["name"] for row in db.execute("PRAGMA table_info(runs)")}
+            if "route_variant" not in fields:
+                db.execute("ALTER TABLE runs ADD COLUMN route_variant INTEGER NOT NULL DEFAULT 0")
             if "urgency" not in fields:
                 db.execute("ALTER TABLE runs ADD COLUMN urgency TEXT NOT NULL DEFAULT 'hour'")
             if "due_at" not in fields:
@@ -321,11 +323,20 @@ class Store:
             status = "waiting_for_gpu" if gpu_lane(job["route_engine"], job["route_quality"]) else "queued"
             backoff = self.config.retry_seconds * 2 ** (job["route_attempts"] - 1)
             return values | {"status": status, "ready_at": now + backoff}
-        if fallback and not job["fallback_reason"]:
+        if fallback:
             if job["route_engine"] != "local":
                 return values | self._fallback_values(job, message, "better", now)
-            if job["route_quality"] != "quick":
-                return values | self._fallback_values(job, message, "quick", now)
+            quality = "better" if job["route_quality"] == "best" else job["route_quality"]
+            if job["route_variant"] == 0:
+                alternate = self.config.fallback_model(quality, job["language"])
+                if alternate:
+                    reason = f"Using {alternate.id} as the Local Fallback. {message}"
+                    return values | {
+                        "status": "queued", "route_variant": 1, "ready_at": now, "route_attempts": 0,
+                        "fallback_reason": f"{job['fallback_reason']} {reason}" if job["fallback_reason"] else reason,
+                    }
+                if quality != "quick":
+                    return values | self._fallback_values(job, message, "quick", now)
         return values | {
             "status": "failed", "finished_at": now, "elapsed_seconds": now - job["started_at"],
         }
@@ -335,7 +346,7 @@ class Store:
         return {
             "status": "queued", "route_engine": "local", "route_quality": quality,
             "fallback_reason": f"{job['route_engine']} could not finish. Using Local {quality.title()}. {message}",
-            "ready_at": now, "route_attempts": 0,
+            "ready_at": now, "route_attempts": 0, "route_variant": 0,
         }
 
     def fail(self, job: dict, message: str, *, retry: bool = True, fallback: bool = True) -> None:

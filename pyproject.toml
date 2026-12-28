@@ -15,7 +15,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-local = ["faster-whisper==1.2.1"]
+local = ["faster-whisper==1.2.1", "sherpa-onnx==2.0.4"]
 
 [project.scripts]
 likho = "likho.cli:main"
