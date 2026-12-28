@@ -32,7 +32,7 @@ def main():
     parser.add_argument('key')
     parser.add_argument('--device', default='cpu')
     parser.add_argument('--model-dir')
-    parser.add_argument('--supplement', action='store_true')
+    parser.add_argument('--supplement', choices=['supplement', 'english'])
     parser.add_argument('--beam', type=int, default=1)
     args = parser.parse_args()
     root = args.root
@@ -61,7 +61,8 @@ def main():
     for group in spec['groups'] + ['none']:
         subset = [r for r in rows if r['group'] == group]
         selected.extend(r for r in subset
-                        if not args.supplement or r['kind'] in ('support', 'monsoon'))
+                        if not args.supplement or (r['kind'] in ('support', 'monsoon')
+                        and (args.supplement != 'english' or group == 'en')))
     for i, row in enumerate(selected):
         name = row['name']
         if name in result['rows']:

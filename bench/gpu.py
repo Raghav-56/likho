@@ -32,8 +32,8 @@ def worker(device):
     failed = []
     for key, beam, *options in jobs[device]:
         command = [sys.executable, 'run.py', '.', key, '--device', 'cuda', '--beam', str(beam)]
-        if options == ['supplement']:
-            command.append('--supplement')
+        if options:
+            command.extend(['--supplement', *options])
         try:
             if key.startswith('hi-'):
                 repo = models[key]

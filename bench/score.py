@@ -81,7 +81,7 @@ def score(rows, run):
                 continue
             ref = normalize(row['text'])
             values = edits(ref, hyp) + edits(roman(ref), roman(hyp)) + [pred['elapsed'], row['seconds']]
-            if row['kind'] == 'monsoon':
+            if 'lattice' in row:
                 from voi_oiwer import oiwer
                 alignment = oiwer(pred['text'], row['lattice'], 'hindi')
                 values.extend([sum(alignment[4]), alignment[5]])
