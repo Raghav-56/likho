@@ -17,6 +17,14 @@ assert len(list(Path('audio').glob('*.flac'))) == len(json.loads(Path('manifest.
 models = json.loads(Path('models.json').read_text())
 os.environ.update(OMP_NUM_THREADS='2', OPENBLAS_NUM_THREADS='1', HF_HUB_DISABLE_PROGRESS_BARS='1')
 jobs = json.loads(os.environ['JOBS'])
+if Path('previous.json').exists():
+    previous = json.loads(Path('previous.json').read_text())
+    for group in jobs:
+        for key, beam, *_ in group:
+            stem = f'cuda-{key}-{beam}'
+            if stem in previous:
+                assert previous[stem]['model'] == models[key]
+                Path(stem + '.json').write_text(json.dumps(previous[stem], ensure_ascii=False))
 if all(key.startswith('qwen') for group in jobs for key, *_ in group):
     subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', 'transformers==5.27.1',
                     'faster-whisper==1.2.1'], check=True, timeout=180)
@@ -45,7 +53,7 @@ def worker(device):
                                     'tokenizer.json', 'preprocessor_config.json'],
                                    env=env, timeout=540, check=True)
                 command += ['--model-dir', dest]
-            subprocess.run(command, env=env, timeout=1500, check=True)
+            subprocess.run(command, env=env, timeout=2100, check=True)
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
             failed.append([key, beam])
     return failed

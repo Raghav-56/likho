@@ -12,6 +12,9 @@ args=()
 for file in "$DATA"/speech*.zip "$DATA"/manifest.json "$here"/{cuda.py,run.py,models.json,qwen.py}; do
     args+=(--upload "$file" "$(basename "$file")")
 done
+if [[ -n "${RESUME_FILE:-}" ]]; then
+    args+=(--upload "$RESUME_FILE" previous.json)
+fi
 cd "$KC"
 uv run --frozen kaggle-compute --notebook "$NOTEBOOK" --label "$LABEL" --internet \
     --start-timeout 420 --run-timeout 4200 "${args[@]}" --env "JOBS=$JOBS" \
