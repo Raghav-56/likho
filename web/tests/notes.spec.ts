@@ -25,7 +25,7 @@ test('shows an honest status for every state', async ({ likho, page }) => {
   await expect(row('मम्मी')).toContainText('Fallback');
   await likho.mock({ set: { worker: false } });
   await page.reload();
-  await expect(page.getByText("Likho's worker isn't running.")).toBeVisible();
+  await expect(page.locator('.warn')).toContainText("Likho's worker isn't running.");
   await expect(row('WA0011')).toContainText('Saved, not started');
 });
 
@@ -42,6 +42,16 @@ test('updates live, and by polling when the stream is down', async ({ likho, pag
   await expect(page.locator('.row')).toContainText('Writing, 25% done');
   await likho.mock({ tick: true });
   await expect(page.locator('.row')).toContainText('Writing, 50% done', { timeout: 13_000 });
+});
+
+test('a note opened directly follows its own progress', async ({ likho, page }) => {
+  await likho.mock({ gallery: true });
+  await likho.signIn();
+  await likho.open('WA0011');
+  await expect(page.locator('.run')).toContainText('Number 3 in line');
+  await page.waitForTimeout(800);
+  await likho.mock({ tick: true });
+  await expect(page.locator('.run')).toContainText('Writing, 25% done');
 });
 
 test('copies, edits, and restores', async ({ likho, page }) => {
@@ -222,21 +232,31 @@ test('asks about notifications after the first send, and a tap opens the note', 
   const { pushes, notes } = await likho.mock();
   expect(pushes).toEqual([['POST', { endpoint: 'https://push.test/1' }]]);
   const worker = context.serviceWorkers()[0];
-  const shown = await worker.evaluate(async (id) => {
+  const cdp = await context.newCDPSession(page);
+  const registered = new Promise<string>((resolve) => cdp.on('ServiceWorker.workerRegistrationUpdated', (e) => {
+    if (e.registrations[0]) resolve(e.registrations[0].registrationId);
+  }));
+  await cdp.send('ServiceWorker.enable');
+  const registrationId = await registered;
+  const push = (run_id: string, status: string) => cdp.send('ServiceWorker.deliverPushMessage', {
+    origin: likho.url, registrationId, data: JSON.stringify({ note_id: notes[0].id, run_id, filename: 'n.opus', status }),
+  });
+  const visible = () => worker.evaluate(async () => {
+    const list = await (self as unknown as ServiceWorkerGlobalScope).registration.getNotifications();
+    return list.map((n) => [n.title, n.body, n.tag]);
+  });
+  await push('run-1', 'done');
+  await expect.poll(visible).toEqual([['Your text is ready', 'n.opus', 'run-1']]);
+  await worker.evaluate(async () => {
     const scope = self as unknown as ServiceWorkerGlobalScope;
-    const push = () => scope.dispatchEvent(new PushEvent('push', {
-      data: JSON.stringify({ note_id: id, run_id: 'run-1', filename: 'n.opus', status: 'done' }),
-    }));
-    push();
-    await new Promise((r) => setTimeout(r, 400));
-    const [first] = await scope.registration.getNotifications();
-    const seen = { title: first.title, body: first.body, tag: first.tag };
-    scope.dispatchEvent(new NotificationEvent('notificationclick', { notification: first }));
-    push(); // the same run delivered twice
-    await new Promise((r) => setTimeout(r, 400));
-    return { ...seen, left: (await scope.registration.getNotifications()).length };
-  }, notes[0].id);
-  expect(shown).toEqual({ title: 'Your text is ready', body: 'n.opus', tag: 'run-1', left: 0 });
+    const [notification] = await scope.registration.getNotifications();
+    scope.dispatchEvent(new NotificationEvent('notificationclick', { notification }));
+  });
+  await expect.poll(visible).toEqual([]);
+  // The same run delivered again stays silent. A different one shows.
+  await push('run-1', 'done');
+  await push('run-2', 'failed');
+  await expect.poll(visible).toEqual([['A voice note could not be written', 'n.opus', 'run-2']]);
   await expect(page).toHaveURL(new RegExp(`/n/${notes[0].id}$`));
 });
 

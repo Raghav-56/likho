@@ -25,7 +25,7 @@ npx playwright install chromium   # or set CHROMIUM to a Chromium program
 npm run build && npm test
 ```
 
-Every flow runs at 360, 390, 768 and 1280 px against the mock. `scripts/shots.mjs OUTDIR` saves a screenshot of each screen.
+The reduced `chrome-headless-shell` blocks notifications, so use full Chromium. Every flow runs at 360, 390, 768 and 1280 px against the mock. `scripts/shots.mjs OUTDIR` saves a screenshot of each screen.
 
 | File | Holds |
 | --- | --- |

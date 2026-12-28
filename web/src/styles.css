@@ -281,6 +281,7 @@ a.name { min-height: 28px; }
   .pane > * { width: 100%; max-width: 680px; margin-inline: auto; }
   .pane > .note { flex: 1; align-content: start; padding-bottom: 80px; }
   .player { inset: auto 0 0 var(--list); padding-inline: 32px; }
+  .send-bar .worker { display: none; } /* the list beside it says so */
   .send-bar { margin-inline: 0; padding-inline: 0; }
   .editor-bar { bottom: 40px; }
 }

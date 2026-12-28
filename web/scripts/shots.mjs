@@ -42,7 +42,7 @@ try {
     await shot('receipt');
     const ids = Object.fromEntries((await steer({})).notes.map((n) => [n.filename, n.id]));
     for (const [name, file] of [['note-preview', 'WA0008'], ['note-versions', 'A very'], ['note-failed', 'WA0006'], ['note-fallback', 'WA0004'], ['note-writing', 'WA0009'], ['note-long', 'lecture']]) {
-      const key = Object.keys(ids).find((k) => k.includes(file));
+      const key = Object.keys(ids).find((k) => k.includes(file) && !k.includes('202611'));
       await page.goto(`${base}/n/${ids[key]}`); await page.waitForSelector('.note-head'); await shot(name);
       if (name === 'note-versions') {
         await page.getByRole('button', { name: /Compare with/ }).click(); await shot('note-compare');

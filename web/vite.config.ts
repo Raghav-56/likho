@@ -38,5 +38,6 @@ function serviceWorker(): Plugin {
 export default defineConfig({
   plugins: [serviceWorker()],
   build: { target: 'chrome116', assetsInlineLimit: 0, modulePreload: { polyfill: false } },
-  server: { proxy: { '/api': API, '/health': API } },
+  // The server compares Origin with Host, so the proxy must not change Host.
+  server: { proxy: { '/api': { target: API, changeOrigin: false } } },
 });

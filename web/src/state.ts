@@ -428,7 +428,8 @@ export async function start() {
         .catch(() => undefined);
     }, 1500);
   });
-  let was = signedIn.value;
+  // An open note may have been answered already, so the present value counts as a change too.
+  let was: boolean | null = null;
   signedIn.subscribe((now) => { if (now && !was) void connect(); was = now; });
   addEventListener('online', wake);
   document.addEventListener('visibilitychange', wake);

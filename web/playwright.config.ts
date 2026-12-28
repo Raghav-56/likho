@@ -14,6 +14,8 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     permissions: ['clipboard-read', 'clipboard-write', 'microphone', 'notifications'],
     launchOptions: {
+      // A server has no desktop to show notifications. Without this, Chromium waits 25 seconds for one.
+      env: { ...process.env as Record<string, string>, DBUS_SESSION_BUS_ADDRESS: 'disabled:' },
       executablePath: process.env.CHROMIUM || undefined,
       args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required'],
     },
