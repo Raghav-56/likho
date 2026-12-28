@@ -1,0 +1,309 @@
+from __future__ import annotations
+
+import asyncio
+import json
+import mimetypes
+import re
+import secrets
+import time
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, HTMLResponse
+from pydantic import BaseModel, Field, ValidationError
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import Headers, UploadFile
+from starlette.responses import JSONResponse, Response, StreamingResponse
+
+from .config import ChoicesPatch, Config, RunRequest
+from .store import TERMINAL, Store, UploadError, validate_choices
+
+MAX_FILES = 12
+EXPORTS = {
+    "txt": "text/plain", "json": "application/json", "srt": "application/x-subrip", "vtt": "text/vtt",
+}
+
+
+class Edit(BaseModel):
+    text: Annotated[str | None, Field(max_length=2_000_000)]
+
+
+def cue_time(seconds: float, separator: str) -> str:
+    ms = round(max(0, seconds) * 1000)
+    hours, ms = divmod(ms, 3_600_000)
+    minutes, ms = divmod(ms, 60_000)
+    sec, ms = divmod(ms, 1000)
+    return f"{hours:02}:{minutes:02}:{sec:02}{separator}{ms:03}"
+
+
+def render_export(run: dict, kind: str) -> str:
+    if kind == "json":
+        return json.dumps(run, ensure_ascii=False, indent=2) + "\n"
+    if kind == "txt":
+        return (run["text"] if run["edited_text"] is None else run["edited_text"]) + "\n"
+    separator = "." if kind == "vtt" else ","
+    cues = ["WEBVTT\n"] if kind == "vtt" else []
+    for index, part in enumerate(run["segments"], 1):
+        text = " ".join(part["text"].splitlines())
+        if kind == "vtt":
+            text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        times = f'{cue_time(part["start"], separator)} --> {cue_time(part["end"], separator)}'
+        cues.append(f"{index}\n{times}\n{text}\n")
+    return "\n".join(cues)
+
+
+class RequestLimits:
+    def __init__(self, app, token: str, max_bytes: int):
+        self.app = app
+        self.token = f"Bearer {token}".encode()
+        self.max_bytes = max_bytes
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or not scope["path"].startswith(("/api/", "/v1/")):
+            return await self.app(scope, receive, send)
+        headers = Headers(scope=scope)
+        given = headers.get("authorization", "").encode()
+        if not secrets.compare_digest(given, self.token):
+            response = JSONResponse({"detail": "A valid API token is required."}, status_code=401,
+                                    headers={"WWW-Authenticate": "Bearer"})
+            return await response(scope, receive, send)
+
+        path = scope["path"]
+        method = scope["method"]
+        if method == "POST" and path in ("/api/notes", "/v1/audio/transcriptions"):
+            files = MAX_FILES if path == "/api/notes" else 1
+            maximum = self.max_bytes * files + 1024 * 1024
+        else:
+            maximum = 8 * 1024 * 1024
+        length = headers.get("content-length")
+        if length and (not length.isdecimal() or int(length) > maximum):
+            response = JSONResponse({"detail": "The request exceeds the upload limit."}, status_code=413)
+            return await response(scope, receive, send)
+
+        size = 0
+
+        async def limited_receive():
+            nonlocal size
+            message = await receive()
+            size += len(message.get("body", b""))
+            if size > maximum:
+                raise HTTPException(413, "The request exceeds the upload limit.")
+            return message
+
+        return await self.app(scope, limited_receive, send)
+
+
+def _sse(event: str, payload: dict, event_id: int) -> str:
+    return f"id: {event_id}\nevent: {event}\ndata: {json.dumps(payload)}\n\n"
+
+
+def create_app(config: Config | None = None) -> FastAPI:
+    config = config or Config.from_env()
+    store = Store(config)
+    app = FastAPI(title="Likho", docs_url=None, redoc_url=None, openapi_url=None)
+    app.add_middleware(RequestLimits, token=config.token(), max_bytes=config.max_bytes)
+    # Limit simultaneously spooled multipart bodies on this single-host service.
+    upload_slots = asyncio.Semaphore(2)
+
+    def get_note(note_id: str) -> dict:
+        if note := store.note(note_id):
+            return note
+        raise HTTPException(404, "Note not found.")
+
+    def options(request: RunRequest):
+        try:
+            return validate_choices(config, store.defaults(), request)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+
+    def settings() -> dict:
+        return store.defaults().model_dump() | {
+            "engines": config.engines, "max_bytes": config.max_bytes, "max_seconds": config.max_seconds,
+        }
+
+    def save(upload: UploadFile, choices):
+        name = upload.filename or "voice-note"
+        mime = upload.content_type
+        if not mime or mime == "application/octet-stream":
+            mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
+        return store.save(upload.file, name, mime, choices)
+
+    @app.get("/", response_class=HTMLResponse)
+    def home():
+        return "<!doctype html><html lang='en'><meta charset='utf-8'><title>Likho</title><h1>Likho</h1></html>"
+
+    @app.get("/health")
+    def health():
+        with store.connection() as db:
+            db.execute("SELECT id FROM notes LIMIT 1").fetchone()
+        return {"status": "ok"}
+
+    @app.get("/api/settings")
+    def get_settings():
+        return settings()
+
+    @app.patch("/api/settings")
+    def patch_settings(request: ChoicesPatch):
+        store.update_defaults(request)
+        return settings()
+
+    @app.post("/api/notes", status_code=202)
+    async def create_notes(request: Request):
+        async with upload_slots, request.form(max_files=MAX_FILES, max_fields=8, max_part_size=4096) as form:
+            uploads = form.getlist("files")
+            if not uploads or any(not isinstance(file, UploadFile) for file in uploads):
+                raise HTTPException(422, "Add one or more files to the files field.")
+            parameters = {key: value for key, value in form.items() if key != "files"}
+            try:
+                choices = await run_in_threadpool(options, RunRequest.model_validate(parameters))
+            except ValidationError as exc:
+                raise HTTPException(422, "Invalid transcription choices.") from exc
+            items = []
+            for upload in uploads:
+                try:
+                    note_id, duplicate, _ = await run_in_threadpool(save, upload, choices)
+                    note = await run_in_threadpool(get_note, note_id)
+                    items.append({"filename": upload.filename, "duplicate": duplicate, "note": note, "error": None})
+                except UploadError as exc:
+                    items.append({"filename": upload.filename, "duplicate": False, "note": None, "error": str(exc)})
+        return {"items": items}
+
+    @app.get("/api/notes")
+    def list_notes(q: Annotated[str, Query(max_length=512)] = "",
+                   limit: Annotated[int, Query(ge=1, le=200)] = 50,
+                   offset: Annotated[int, Query(ge=0)] = 0):
+        return {"items": store.list_notes(q, limit, offset)}
+
+    @app.get("/api/notes/{note_id}")
+    def read_note(note_id: str):
+        return get_note(note_id)
+
+    @app.post("/api/notes/{note_id}/rerun", status_code=202)
+    def rerun(note_id: str, request: RunRequest):
+        if not store.rerun(note_id, options(request)):
+            raise HTTPException(404, "Note not found.")
+        return get_note(note_id)
+
+    @app.patch("/api/notes/{note_id}/transcripts/{run_id}")
+    def edit(note_id: str, run_id: str, request: Edit):
+        if not store.edit(note_id, run_id, request.text):
+            raise HTTPException(404, "Transcript not found.")
+        return get_note(note_id)
+
+    @app.delete("/api/notes/{note_id}", status_code=204)
+    def delete(note_id: str):
+        if not store.delete(note_id):
+            raise HTTPException(404, "Note not found.")
+        return Response(status_code=204)
+
+    @app.get("/api/notes/{note_id}/audio")
+    def audio(note_id: str):
+        note = get_note(note_id)
+        return FileResponse(store.original(note_id), media_type=note["content_type"],
+                            filename=note["filename"], content_disposition_type="inline",
+                            headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
+
+    @app.get("/api/notes/{note_id}/export/{kind}")
+    def export(note_id: str, kind: str, transcript_id: str | None = None):
+        if kind not in EXPORTS:
+            raise HTTPException(404, "Export format not found.")
+        note = get_note(note_id)
+        runs = note["transcripts"]
+        run = next((item for item in runs if item["id"] == (transcript_id or note["shown_transcript_id"])), None)
+        if transcript_id and not run:
+            raise HTTPException(404, "Transcript not found.")
+        run = run or next((item for item in runs if item["text"] or item["edited_text"]), None)
+        if not run or (run["status"] != "done" and not run["text"] and run["edited_text"] is None):
+            raise HTTPException(409, "No transcript text is available yet.")
+        stem = re.sub(r"[^a-zA-Z0-9._-]", "_", Path(note["filename"]).stem).strip("._") or "transcript"
+        return Response(render_export(run, kind), media_type=EXPORTS[kind],
+                        headers={"Content-Disposition": f'attachment; filename="{stem}.{kind}"'})
+
+    @app.get("/api/events")
+    async def events(request: Request):
+        header = request.headers.get("last-event-id", "")
+        last_id = int(header) if header.isdecimal() and len(header) < 19 else None
+        latest, _ = await run_in_threadpool(store.events)
+
+        async def stream() -> AsyncIterator[str]:
+            cursor = latest if last_id is None else last_id
+            yield ": connected\n\n"
+            last_ping = time.monotonic()
+            while not await request.is_disconnected():
+                high, changes = await run_in_threadpool(store.events, cursor)
+                if cursor > high or (changes and changes[0]["id"] > cursor + 1):
+                    cursor = high
+                    yield _sse("reset", {}, cursor)
+                else:
+                    for change in changes:
+                        cursor = change.pop("id")
+                        yield _sse("change", change, cursor)
+                if time.monotonic() - last_ping >= 15:
+                    yield ": keepalive\n\n"
+                    last_ping = time.monotonic()
+                if len(changes) < 100:
+                    await asyncio.sleep(config.poll_seconds)
+
+        return StreamingResponse(stream(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    @app.post("/v1/audio/transcriptions")
+    async def compatible_transcribe(request: Request):
+        model_aliases = {"whisper-1": "quick", "gpt-4o-mini-transcribe": "quick",
+                         "quick": "quick", "better": "better", "best": "best"}
+        async with upload_slots, request.form(max_files=1, max_fields=12, max_part_size=4096) as form:
+            upload = form.get("file")
+            if not isinstance(upload, UploadFile):
+                raise HTTPException(422, "The file field is required.")
+            quality = model_aliases.get(form.get("model", "whisper-1"))
+            kind = form.get("response_format", "json")
+            if not quality or kind not in ("json", "verbose_json", "text", "srt", "vtt"):
+                raise HTTPException(422, "Unsupported model or response format.")
+            try:
+                temperature = float(form.get("temperature", 0))
+            except (TypeError, ValueError) as exc:
+                raise HTTPException(422, "Temperature must be 0.") from exc
+            if temperature != 0 or any(value != "segment" for value in form.getlist("timestamp_granularities[]")):
+                raise HTTPException(422, "Likho supports temperature 0 and segment timestamps.")
+            try:
+                params = RunRequest(language=form.get("language", "auto"), quality=quality, translate=False)
+                choices = await run_in_threadpool(options, params)
+                note_id, duplicate, run_id = await run_in_threadpool(save, upload, choices)
+                if duplicate:
+                    note = await run_in_threadpool(get_note, note_id)
+                    match = next((run for run in note["transcripts"] if (
+                        run["engine"], run["language"], run["quality"], run["translate"]
+                    ) == (choices.engine, choices.language, choices.quality, choices.translate)
+                        and run["status"] != "failed"), None)
+                    run_id = match["id"] if match else await run_in_threadpool(store.rerun, note_id, choices)
+            except ValidationError as exc:
+                raise HTTPException(422, "Unsupported language.") from exc
+            except UploadError as exc:
+                raise HTTPException(422, str(exc)) from exc
+
+        expires = time.monotonic() + config.openai_wait_seconds
+        while time.monotonic() < expires:
+            run = await run_in_threadpool(store.run, run_id)
+            if not run:
+                raise HTTPException(404, "Note was deleted.")
+            if run["status"] in TERMINAL:
+                break
+            await asyncio.sleep(config.poll_seconds)
+        else:
+            raise HTTPException(504, f"Transcription is still queued or running. Note ID: {note_id}")
+        if run["status"] == "failed":
+            raise HTTPException(422, run["error"] or "Transcription failed.")
+
+        if kind == "json":
+            return {"text": run["text"]}
+        if kind == "verbose_json":
+            note = await run_in_threadpool(get_note, note_id)
+            return {"text": run["text"], "language": run["detected_language"] or run["language"],
+                    "duration": note["duration_seconds"],
+                    "segments": [part | {"id": index} for index, part in enumerate(run["segments"])]}
+        kind = "txt" if kind == "text" else kind
+        return Response(render_export(run | {"edited_text": None}, kind), media_type=EXPORTS[kind])
+
+    return app
