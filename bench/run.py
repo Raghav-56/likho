@@ -41,7 +41,10 @@ def main():
     rows = json.loads((root / 'manifest.json').read_text())
     output = root / f'{args.device}-{args.key}-{args.beam}.json'
     start = time.perf_counter()
-    if spec.get('runtime') == 'sherpa-onnx':
+    if spec.get('runtime') == 'transformers':
+        from qwen import Qwen
+        net = Qwen(spec)
+    elif spec.get('runtime') == 'sherpa-onnx':
         from transducer import Transducer
         net = Transducer(args.model_dir, args.key == 'nemotron')
     else:
@@ -69,7 +72,7 @@ def main():
         pieces = chunks(samples)
         text = []
         for piece in pieces:
-            if spec.get('runtime') == 'sherpa-onnx':
+            if spec.get('runtime') in ('sherpa-onnx', 'transformers'):
                 text.append(net.decode(piece, lang))
                 continue
             segments, _ = net.transcribe(piece, language=lang, task='transcribe', beam_size=args.beam,

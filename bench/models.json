@@ -146,5 +146,45 @@
       "en"
     ],
     "runtime": "sherpa-onnx"
+  },
+  "qwen06": {
+    "id": "Qwen/Qwen3-ASR-0.6B-hf",
+    "revision": "7f1569a48a89f3e3f4dc3a5c9d28bddd903bc76c",
+    "license": "apache-2.0",
+    "groups": [
+      "en",
+      "hi",
+      "hinglish"
+    ],
+    "runtime": "transformers"
+  },
+  "qwen17": {
+    "id": "Qwen/Qwen3-ASR-1.7B-hf",
+    "revision": "bcd2b5b7f32b480ab5790554cfa8347f246a14f3",
+    "license": "apache-2.0",
+    "groups": [
+      "en",
+      "hi",
+      "hinglish"
+    ],
+    "runtime": "transformers"
+  },
+  "hi-shunya": {
+    "id": "shunyalabs/zero-stt-hinglish",
+    "revision": "81e08c1c54cf53af2d0d0c39d42fa89c0df4b250",
+    "license": "openrail",
+    "groups": [
+      "hi",
+      "hinglish"
+    ]
+  },
+  "vasista": {
+    "id": "songzewu/vasista22-whisper-hindi-small-ct2",
+    "revision": "cb292ca218ceb3afeba08fcffe11992f9753a39f",
+    "license": "apache-2.0",
+    "groups": [
+      "hi",
+      "hinglish"
+    ]
   }
 }

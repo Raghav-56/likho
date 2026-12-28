@@ -9,6 +9,8 @@ rows = json.loads((root / 'manifest.json').read_text())
 with Path('clips.tsv').open('w') as f:
     print('group', 'source_id', 'seconds', 'joined_order', sep='\t', file=f)
     for r in rows:
+        if r['kind'] in ('support', 'monsoon'):
+            print(r['group'], r['name'], r['seconds'], '', sep='\t', file=f)
         if r['kind'] != 'clean':
             continue
         parts = next(n['parts'] for n in rows if n['group'] == r['group'] and n['kind'] == 'joined')

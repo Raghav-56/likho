@@ -14,10 +14,14 @@ for archive in sorted(Path('.').glob('speech*.zip')):
     with zipfile.ZipFile(archive) as z:
         z.extractall('.')
 assert len(list(Path('audio').glob('*.flac'))) == len(json.loads(Path('manifest.json').read_text()))
-install()
 models = json.loads(Path('models.json').read_text())
 os.environ.update(OMP_NUM_THREADS='2', OPENBLAS_NUM_THREADS='1', HF_HUB_DISABLE_PROGRESS_BARS='1')
 jobs = json.loads(os.environ['JOBS'])
+if all(key.startswith('qwen') for group in jobs for key, _ in group):
+    subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', 'transformers==5.27.1',
+                    'faster-whisper==1.2.1'], check=True, timeout=180)
+else:
+    install()
 if any(key.startswith('hi-') for group in jobs for key, _ in group):
     subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', 'transformers==4.57.3'],
                    check=True, timeout=180)
