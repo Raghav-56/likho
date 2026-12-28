@@ -199,7 +199,12 @@ async function handle(req, res) {
     if (req.method === 'PATCH') Object.assign(S.settings, JSON.parse(await body(req)));
     return send(200, { ...S.settings, engines: ['local', 'kaggle'], max_bytes: 95e6, max_seconds: 10800 });
   }
-  if (p === '/api/queue') return send(200, { items: [], gpu: S.gpu, worker_seen_at: S.worker ? iso(-3000) : iso(-600e3) });
+  if (p === '/api/queue') {
+    const items = [...S.notes.values()].flatMap((n) => n.transcripts.filter((t) => !['done', 'failed', 'cancelled'].includes(t.status))
+      .map((t) => ({ note_id: n.id, transcript_id: t.id, queue_position: t.queue_position, estimated_ready_at: t.estimated_ready_at })));
+    const seen = S.worker ? iso(-3000) : iso(-600e3);
+    return send(200, { items, gpu: S.gpu, worker_seen_at: seen, lanes_seen_at: { local: seen, kaggle: S.gpuLane === false ? null : seen } });
+  };
   if (p === '/api/push/key') { const e = createECDH('prime256v1'); e.generateKeys(); return send(200, { key: e.getPublicKey().toString('base64url') }); }
   if (p === '/api/push/subscriptions') { S.pushes.push([req.method, JSON.parse(await body(req))]); return send(204, null); }
   if (p === '/api/events') {

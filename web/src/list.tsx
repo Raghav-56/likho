@@ -130,6 +130,7 @@ export function List({ current, composing = false }: { current: string; composin
         </div>
       )}
       <p class="unseen" role="status">{found.value ? plural(list.length, 'note found', 'notes found') : ''}</p>
+      {(found.value?.length ?? 0) >= 200 && <p class="hint">These are the newest 200 matches.</p>}
       {found.value && !list.length && <p class="none">No note has “{query.value.trim()}” in its text or name.</p>}
       {!loaded.value && <p class="none">{reachable.value ? 'Loading notes' : `No notes are saved on this ${DEVICE}.`}</p>}
       {groups.map((group) => (

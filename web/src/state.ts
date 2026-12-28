@@ -35,11 +35,16 @@ export const listed = computed(() => found.value
   : ordered.value);
 
 export const unfinished = (t: Transcript) => !['done', 'failed', 'cancelled'].includes(t.status);
-export const workerDown = computed(() => {
-  const q = queue.value;
-  if (!q || !reachable.value) return false;
-  return !q.worker_seen_at || clock.value - Date.parse(q.worker_seen_at) > 90_000;
-});
+const quiet = (seen: string | null) => !seen || clock.value - Date.parse(seen) > 90_000;
+export const workerDown = computed(() => !!queue.value && reachable.value && quiet(queue.value.worker_seen_at));
+/** Local and GPU work beat separately, so one can stop while the other goes on. */
+export function laneDown(t: Transcript): boolean {
+  const lanes = queue.value?.lanes_seen_at;
+  if (!lanes || !reachable.value) return workerDown.value;
+  if (t.status === 'waiting_for_gpu') return quiet(lanes.kaggle);
+  // Once started, a Best run may be on the GPU or on its local Fallback. The API does not say which.
+  return t.engine === 'kaggle' ? workerDown.value : quiet(lanes.local);
+}
 
 let toastTimer = 0;
 export function say(text: string, action?: string, run?: () => void, ms = action ? 8000 : 4000) {
@@ -64,6 +69,21 @@ export function keep(list: Note[], complete: boolean) {
     next.set(note.id, note);
   }
   notes.value = next;
+}
+
+/** A note's place in line changes when other notes finish, which does not touch the note itself. */
+async function readQueue() {
+  const q = await api.queue();
+  const next = new Map(notes.value);
+  for (const item of q.items) {
+    const note = next.get(item.note_id);
+    const run = note?.transcripts.find((t) => t.id === item.transcript_id);
+    if (!note || !run || item.queue_position === undefined) continue;
+    if (run.queue_position === item.queue_position && run.estimated_ready_at === item.estimated_ready_at) continue;
+    const moved = { ...run, queue_position: item.queue_position, estimated_ready_at: item.estimated_ready_at ?? null };
+    next.set(note.id, { ...note, transcripts: note.transcripts.map((t) => (t === run ? moved : t)) });
+  }
+  batch(() => { queue.value = q; notes.value = next; });
 }
 
 export const isFull = (id: string) => full.has(id);
@@ -98,7 +118,7 @@ export async function refresh() {
       if (page.length < PAGE) more.value = false;
       loaded.value = true;
     });
-    api.queue().then((q) => { queue.value = q; }, () => undefined);
+    readQueue().catch(() => undefined);
     void fillIn();
   } catch { /* reachable and signedIn already say why */ }
 }
@@ -161,7 +181,7 @@ function onChange(id: string) {
     if (ids.length > 6) await refresh();
     else {
       await Promise.all(ids.map(loadNote));
-      queue.value = await api.queue().catch(() => queue.value);
+      await readQueue().catch(() => undefined);
     }
   }, 400);
 }
@@ -261,9 +281,9 @@ export async function sendAll(list: OutboxItem[], choices?: Choices): Promise<st
   }
   await reloadOutbox();
   channel.postMessage({ kind: 'changed' });
-  void askForBackgroundUpload();
   wait = 2000;
-  void pump();
+  void pump(); // first, so that this page and its progress bars get the upload, not the service worker
+  void askForBackgroundUpload();
   return list.map((i) => i.id);
 }
 
@@ -390,7 +410,7 @@ export async function start() {
   }, 10_000);
   setInterval(() => {
     if (document.visibilityState === 'visible' && signedIn.value && live.value) {
-      api.queue().then((q) => { queue.value = q; }, () => undefined);
+      readQueue().catch(() => undefined);
     }
   }, 30_000);
   await refresh();

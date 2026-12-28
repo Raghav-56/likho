@@ -1,4 +1,4 @@
-import { clock, queue, workerDown } from './state';
+import { clock, laneDown, queue } from './state';
 import type { Language, Note, Quality, Script, Transcript, Urgency } from './types';
 
 export const URGENCY: Record<Urgency, string> = { now: 'Now', hour: 'Within the hour', day: 'Within a day' };
@@ -94,11 +94,12 @@ export function describe(t: Transcript): Progress | null {
     : t.status === 'waiting_for_gpu' ? gpuWait()
     : t.queue_position === null ? 'Waiting'
     : t.queue_position <= 1 ? 'Next in line' : `Number ${t.queue_position} in line`;
-  if (workerDown.value) text = t.status === 'queued' || t.status === 'waiting_for_gpu' ? 'Saved, not started' : 'Paused';
-  const guess = !workerDown.value && t.estimated_ready_at && Date.parse(t.estimated_ready_at) > clock.value
+  const down = laneDown(t);
+  if (down) text = t.status === 'queued' || t.status === 'waiting_for_gpu' ? 'Saved, not started' : 'Paused';
+  const guess = !down && t.estimated_ready_at && Date.parse(t.estimated_ready_at) > clock.value
     ? `Ready ${by(t.estimated_ready_at)}` : undefined;
   const due = t.due_at ? (late ? `Late, was due at ${time(t.due_at)}` : undefined) : undefined;
-  const wanted = !guess && !late && t.due_at && !workerDown.value ? `Due ${by(t.due_at)}` : undefined;
+  const wanted = !guess && !late && t.due_at && !down ? `Due ${by(t.due_at)}` : undefined;
   return { text, detail: [due, guess, wanted].filter(Boolean).join('. ') || undefined, tone, done };
 }
 

@@ -62,9 +62,12 @@ export interface Settings extends Choices {
 }
 
 export interface Queue {
-  items: { note_id: string; transcript_id: string }[];
+  items: {
+    note_id: string; transcript_id: string; queue_position?: number | null; estimated_ready_at?: string | null;
+  }[];
   gpu: { enabled: boolean; active: boolean; next_start_at: string | null; hours_left_today: number | null };
   worker_seen_at: string | null;
+  lanes_seen_at?: { local: string | null; kaggle: string | null };
 }
 
 export interface UploadResult {

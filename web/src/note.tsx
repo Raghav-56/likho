@@ -290,7 +290,8 @@ export function NotePage({ id }: { id: string }) {
   const pick = note.transcripts.find((t) => t.id === chosen) ?? shown(note)
     ?? note.transcripts.find((t) => t.status === 'done') ?? note.transcripts.find((t) => t.text) ?? run;
   const text = textOf(pick);
-  const finished = note.transcripts.filter((t) => t.status === 'done' || (t.text && !open(t)));
+  const finished = note.transcripts.filter((t) => t.status === 'done' || (t.text && !open(t)))
+    .sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
   const other = finished.find((t) => t.id === against && t.id !== pick?.id);
   const active = note.transcripts.filter((t) => open(t) && !t.is_preview);
   const troubled = run && ['failed', 'cancelled'].includes(run.status) ? run : undefined;
