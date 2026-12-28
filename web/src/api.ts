@@ -56,9 +56,11 @@ export const api = {
   queue: () => call<Queue>('/api/queue'),
   settings: () => call<Settings>('/api/settings'),
   saveSettings: (change: Partial<Settings>) => call<Settings>('/api/settings', { method: 'PATCH', json: change }),
-  rerun: (id: string, choices: Choices & { engine?: string; translate?: boolean }) => call<Note>(`${note(id)}/rerun`, { method: 'POST', json: choices }),
+  rerun: (id: string, choices: Choices) => call<Note>(`${note(id)}/rerun`, { method: 'POST', json: choices }),
   edit: (id: string, transcript: string, text: string | null, keepalive = false) =>
     call<Note>(`${note(id)}/transcripts/${transcript}`, { method: 'PATCH', json: { text }, keepalive }),
+  script: (id: string, run: string, script: string) =>
+    call<Note>(`${note(id)}/runs/${run}`, { method: 'PATCH', json: { script } }),
   urgency: (id: string, run: string, urgency: string) =>
     call<Note>(`${note(id)}/runs/${run}`, { method: 'PATCH', json: { urgency } }),
   cancel: (id: string, run: string) => call<Note>(`${note(id)}/runs/${run}/cancel`, { method: 'POST' }),

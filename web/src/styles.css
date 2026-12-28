@@ -78,7 +78,6 @@ label.button:has(:focus-visible) { outline: 3px solid var(--blue); outline-offse
   .row:hover { background: var(--sunk); }
 }
 .button:not(:disabled):active, .icon:active { transform: translateY(1px); }
-.link.script { justify-self: start; padding: 0; }
 .link { border: 0; background: none; padding: 0 4px; min-height: 44px; color: var(--blue); text-decoration: underline; text-align: left; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 

@@ -265,10 +265,12 @@ export function NotePage({ id }: { id: string }) {
   const [sheet, setSheet] = useState<'more' | 'again' | null>(null);
   const [choices, setChoices] = useState<Choices>(lastChoices);
   const [busy, setBusy] = useState(false);
+  /** The letters just tapped, shown while the server answers. */
+  const [asked, setAsked] = useState<'devanagari' | 'roman' | null>(null);
   const audio = useRef<HTMLAudioElement>(null);
 
   useLayoutEffect(() => {
-    setChosen(null); setAgainst(null); setEditing(false); setOriginal(false); setSheet(null);
+    setChosen(null); setAgainst(null); setEditing(false); setOriginal(false); setSheet(null); setAsked(null);
     setState(isFull(id) ? 'ok' : 'loading');
     void loadNote(id).then(setState);
   }, [id]);
@@ -313,26 +315,28 @@ export function NotePage({ id }: { id: string }) {
     setSheet(null);
     return act(() => api.rerun(id, c), ok);
   };
-  // The same recognition in the other letters. The server can spell a finished run again at once, but it would
-  // have to run the model again for a Preview or a Fallback, so those offer no switch.
-  const otherScript = pick && scriptOf(pick) === 'roman' ? 'devanagari' : 'roman';
-  const respelled = finished.find((t) => pick && t.status === 'done' && !t.is_preview && !t.fallback_reason && hindi(t)
-    && scriptOf(t) === otherScript && t.quality === pick.quality && t.language === pick.language && t.engine === pick.engine);
-  const switchable = pick?.status === 'done' && !pick.is_preview && !pick.fallback_reason && hindi(pick);
-  const respell = (from: Transcript) => act(async () => {
+  // What the switch shows. A run that is still being written goes by what was asked for.
+  const letters = pick && open(pick) && pick.requested_script && pick.requested_script !== 'auto' ? pick.requested_script
+    : pick && (scriptOf(pick) as 'devanagari' | 'roman');
+  const respell = async (from: Transcript, script: 'devanagari' | 'roman') => {
+    if (busy) return;
+    setAsked(script);
+    await act(() => sendLetters(from, script));
+    setAsked(null);
+  };
+  const sendLetters = async (from: Transcript, script: 'devanagari' | 'roman') => {
     const before = new Set(note.transcripts.map((t) => t.id));
-    const changed = await api.rerun(id, { ...pickChoices(from), quality: from.quality, urgency: 'now', script: otherScript, engine: from.engine, translate: from.translate });
-    const made = changed.transcripts.find((t) => !before.has(t.id) && !t.is_preview);
-    const name = otherScript === 'roman' ? 'Roman letters' : 'देवनागरी';
-    if (made?.status === 'done') {
-      setChosen(made.id);
-      setOriginal(false);
-      say(from.edited_text === null ? `Now in ${name}` : `Now in ${name}, without your edit. The edited text is still under Versions.`);
-      // The link is gone, so keep the keyboard on the choice that took its place.
-      requestAnimationFrame(() => document.querySelector<HTMLElement>('.script-choice input:checked')?.focus({ preventScroll: true }));
-    } else say(`Writing it in ${name}`);
+    const changed = await api.script(id, from.id, script);
+    const name = script === 'roman' ? 'Roman letters' : 'देवनागरी';
+    // Text with a hand edit stays as it is, and the other letters come as a new version.
+    const made = changed.transcripts.find((t) => !before.has(t.id));
+    // Chosen by hand only when needed, so a Best version can still take the place of its preview.
+    if (made) setChosen(made.id === changed.shown_transcript_id ? null : made.id);
+    setOriginal(false);
+    say(made ? `Now in ${name}, without your edit. The edited text is still under Versions.`
+      : open(from) ? `The text will be in ${name}` : `Now in ${name}`);
     return changed;
-  });
+  };
   const share = async () => {
     try { await navigator.share({ text }); } catch (e) {
       if ((e as DOMException).name !== 'AbortError') void copy(text, false);
@@ -391,17 +395,10 @@ export function NotePage({ id }: { id: string }) {
       )}
 
       {pick && text && <Origin t={pick} waitingFor={active[0]} />}
-      {pick && text && !editing && !other && switchable && (respelled ? (
-        <div class="script-choice">
-          <Hanging quiet label="Hindi letters" options={{ devanagari: SCRIPT.devanagari, roman: SCRIPT.roman }}
-            value={scriptOf(pick) as 'devanagari' | 'roman'}
-            onChange={() => { setChosen(respelled.id); setOriginal(false); }} />
-        </div>
-      ) : !active.some((t) => t.requested_script === otherScript) && (
-        <button class="link script" disabled={busy} onClick={() => void respell(pick)}>
-          {otherScript === 'roman' ? 'Write it in Roman letters' : 'Write it in देवनागरी'}
-        </button>
-      ))}
+      {pick && text && !editing && !other && hindi(pick) && (pick.status === 'done' || open(pick)) && (
+        <Hanging quiet label="Hindi letters" options={{ devanagari: SCRIPT.devanagari, roman: SCRIPT.roman }}
+          value={asked ?? letters!} onChange={(script) => void respell(pick, script)} />
+      )}
 
       {pick && editing ? <Editor key={pick.id} note={note} transcript={pick} done={() => setEditing(false)} />
         : pick && other ? <>

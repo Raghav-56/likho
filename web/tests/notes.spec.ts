@@ -119,17 +119,63 @@ test('changes urgency, cancels, and starts again', async ({ likho, page }) => {
   await expect(page.locator('.warn')).toContainText('Quick preview.');
 });
 
-test('writes it in the other script', async ({ likho, page }) => {
+test('switches the letters in place, and back', async ({ likho, page }) => {
   await likho.mock({ fill: 1 });
   await likho.signIn();
   await likho.open('WA0000');
-  await page.getByRole('button', { name: 'Write it in Roman letters' }).click();
+  const roman = page.getByRole('radio', { name: 'Roman', exact: true });
+  const devanagari = page.getByRole('radio', { name: 'देवनागरी', exact: true });
+  await devanagari.focus();
+  await page.keyboard.press('ArrowRight');
   await expect(page.locator('.text')).toContainText('Are suno, kal ki meeting');
+  await expect(roman).toBeFocused();
   await expect(page.locator('.run')).toHaveCount(0);
-  await expect(page.getByRole('radio', { name: 'Roman', exact: true })).toBeFocused();
-  await page.getByRole('radio', { name: 'देवनागरी', exact: true }).check();
+  await devanagari.check();
   await expect(page.locator('.text')).toContainText('अरे सुनो');
-  expect((await likho.mock()).notes[0].runs).toHaveLength(2);
+  expect((await likho.mock()).notes[0].runs).toHaveLength(1);
+  await likho.mock({ set: { down: true } });
+  await page.locator('label', { has: roman }).click();
+  await expect(devanagari).toBeChecked(); // nothing changed, so the switch says so
+  await expect(page.locator('.text')).toContainText('अरे सुनो');
+});
+
+test('a preview switched to Roman is replaced by Best in Roman', async ({ likho, page }) => {
+  await likho.mock({ gallery: true });
+  await likho.signIn();
+  const { id } = await likho.open('WA0008');
+  await expect(page.locator('.warn')).toContainText('Quick preview.');
+  await page.getByRole('radio', { name: 'Roman', exact: true }).check();
+  await expect(page.locator('.text')).toContainText('Are suno');
+  await expect(page.locator('.warn')).toContainText('Quick preview.');
+  const best = async () => (await likho.mock({ tick: true })).notes.find((n) => n.id === id)!.runs[1];
+  await expect.poll(best).toEqual(['best', 'hour', 'auto', 'roman', 'done']);
+  await expect(page.locator('.warn')).toHaveCount(0);
+  await expect(page.locator('.text')).toContainText('Are suno');
+  await expect(page.getByRole('radio', { name: 'Best, Roman' })).toBeChecked();
+});
+
+test('switches a fallback', async ({ likho, page }) => {
+  await likho.mock({ gallery: true });
+  await likho.signIn();
+  await likho.open('WA0004');
+  await page.getByRole('radio', { name: 'Roman', exact: true }).check();
+  await expect(page.locator('.text')).not.toContainText(/[\u0900-\u097f]/);
+  await expect(page.locator('.warn')).toContainText('Fallback.');
+});
+
+test('switching letters after a hand edit keeps the edit', async ({ likho, page }) => {
+  await likho.mock({ fill: 1 });
+  await likho.signIn();
+  await likho.open('WA0000');
+  await page.getByRole('button', { name: 'Edit text' }).click();
+  await page.getByLabel('Transcript').fill('मेरा अपना text');
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('radio', { name: 'Roman', exact: true }).check();
+  await expect(page.locator('.text')).toContainText('Are suno');
+  await expect(page.getByText(/The edited text is still under Versions/)).toBeVisible();
+  await page.getByRole('radio', { name: 'Quick, देवनागरी' }).check();
+  await expect(page.locator('.text')).toHaveText('मेरा अपना text');
 });
 
 test('offers Quick and Best, and still names a Better version', async ({ likho, page }) => {

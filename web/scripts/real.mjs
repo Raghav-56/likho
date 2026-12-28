@@ -95,12 +95,22 @@ await step('other letters at once, and back', async () => {
   await page.getByRole('button', { name: 'Stop comparing' }).click();
   await expect(page.locator('.text')).toContainText('परीक्षण');
   const from = Date.now();
-  await page.getByRole('button', { name: 'Write it in Roman letters' }).click();
+  await page.getByRole('radio', { name: 'Roman', exact: true }).check();
   await expect(page.locator('.text')).not.toContainText(/[\u0900-\u097f]/);
   console.log(`     ${Date.now() - from} ms:`, await page.locator('.text').innerText());
   await expect(page.locator('.run')).toHaveCount(0);
   await page.getByRole('radio', { name: 'देवनागरी', exact: true }).check();
   await expect(page.locator('.text')).toContainText('परीक्षण');
+});
+await step('edit, then other letters, edit still there', async () => {
+  await page.getByRole('button', { name: 'Edit text' }).click();
+  await page.getByLabel('Transcript').fill('मेरा edit');
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('radio', { name: 'Roman', exact: true }).check();
+  await expect(page.locator('.text')).toContainText('parikshan');
+  await page.locator('.versions li').filter({ hasText: 'Edited' }).filter({ hasText: 'देवनागरी' }).getByRole('radio').check();
+  await expect(page.locator('.text')).toHaveText('मेरा edit');
 });
 await step('delete', async () => {
   await page.getByRole('button', { name: 'More' }).click();

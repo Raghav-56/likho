@@ -267,10 +267,27 @@ async function handle(req, res) {
   }
   const run = note.transcripts.find((t) => t.id === sub);
   if (what === 'transcripts') { run.edited_text = JSON.parse(await body(req)).text; changed(note); return send(200, note); }
+  if (what === 'runs' && verb !== 'cancel') {
+    const { script } = await (req.change = body(req).then(JSON.parse));
+    if (script) {
+      if (['failed', 'cancelled'].includes(run.status)) return send(409, { detail: 'This Run can no longer be changed.' });
+      const family = run.is_preview || run.quality === 'best' ? note.transcripts.filter((t) => t.is_preview || t.quality === 'best') : [run];
+      for (const t of family) {
+        if (t !== run && t.edited_text !== null) continue;
+        const target = t.edited_text === null ? t : { ...t, id: randomUUID(), edited_text: null, created_at: iso() };
+        if (target !== t) note.transcripts.push(target);
+        const index = Math.max(0, TEXTS.findIndex((x) => x.includes(t.text)));
+        Object.assign(target, { script, requested_script: script });
+        if (t.status === 'done') finish(target, index);
+      }
+      changed(note);
+      return send(200, note);
+    }
+  }
   if (what === 'runs') {
     if (['done', 'failed', 'cancelled'].includes(run.status)) return send(409, { detail: 'This run has already finished.' });
     if (verb === 'cancel') { for (const t of note.transcripts) if (t === run || (t.is_preview && t.status !== 'done')) t.status = 'cancelled'; }
-    else { run.urgency = JSON.parse(await body(req)).urgency; run.due_at = iso(DUE[run.urgency]); }
+    else { run.urgency = (await req.change).urgency; run.due_at = iso(DUE[run.urgency]); }
     changed(note);
     return send(200, note);
   }
