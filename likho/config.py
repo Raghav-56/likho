@@ -53,6 +53,8 @@ class Model:
     beam_size: int
     translation: bool = True
     path: str | None = None
+    inference_language: str | None = None
+    initial_prompt: str | None = None
 
 
 @dataclass(frozen=True)
@@ -143,9 +145,11 @@ class Config:
                 supported.append(engine)
         return tuple(supported)
 
-    def model(self, quality: Quality) -> Model:
+    def model(self, quality: Quality, language: Language = "auto", script: Script = "auto") -> Model:
         with self.model_file.open("rb") as source:
-            return Model(**tomllib.load(source)[quality])
+            models = tomllib.load(source)
+        group = models.get(language, {})
+        return Model(**group.get(script, {}).get(quality, group.get(quality, models[quality])))
 
     def token(self) -> str:
         if token := os.environ.get("LIKHO_API_TOKEN"):

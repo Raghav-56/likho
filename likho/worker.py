@@ -1,0 +1,205 @@
+from __future__ import annotations
+
+import errno
+import fcntl
+import logging
+import shutil
+import signal
+import sqlite3
+import tempfile
+from contextlib import contextmanager
+from dataclasses import asdict
+from pathlib import Path
+from threading import Event, Thread
+
+import httpx
+
+from .audio import Audio, AudioError, Window, decode, summarize
+from .config import Config, Model
+from .engines import FakeEngine, HttpEngine, Interrupted, LocalEngine
+from .recognition import EngineError, Result
+from .store import LeaseLost, Store
+
+LOG = logging.getLogger(__name__)
+
+
+class Worker:
+    def __init__(self, store: Store, stopping: Event | None = None, *, kaggle_runner=None,
+                 http_client: httpx.Client | None = None):
+        self.store = store
+        self.config = store.config
+        self.stopping = stopping or Event()
+        self.local = LocalEngine(self.config, self.stopping)
+        self.fake = FakeEngine(self.config, self.stopping)
+        self.client = http_client or httpx.Client(timeout=httpx.Timeout(90, connect=10))
+        self.http = HttpEngine(self.config, self.client)
+        self.kaggle_runner = kaggle_runner
+
+    def close(self) -> None:
+        self.local.close()
+        self.client.close()
+
+    @contextmanager
+    def _heartbeat(self, jobs: list[dict]):
+        finished = Event()
+
+        def pulse():
+            interval = max(0.05, self.config.lease_seconds / 3)
+            while not finished.wait(interval):
+                try:
+                    self.store.heartbeat(jobs)
+                except sqlite3.Error:
+                    LOG.warning("Could not renew worker leases.")
+
+        thread = Thread(target=pulse, name="likho-heartbeat", daemon=True)
+        thread.start()
+        try:
+            yield
+        finally:
+            finished.set()
+            thread.join()
+
+    @contextmanager
+    def _handle_failure(self, job: dict, *, gpu: bool = False):
+        try:
+            yield
+        except LeaseLost:
+            LOG.info("Stopped work on a job whose lease ended.")
+        except Exception as exc:
+            try:
+                if isinstance(exc, Interrupted):
+                    self.store.yield_claim(job, gpu=gpu)
+                elif isinstance(exc, AudioError):
+                    self.store.fail(job, str(exc), retry=False, fallback=False)
+                elif isinstance(exc, EngineError):
+                    self.store.fail(job, str(exc), retry=exc.retry, fallback=exc.fallback)
+                elif isinstance(exc, OSError) and exc.errno == errno.ENOENT:
+                    self.store.fail(job, "A required file or program is missing. Run likho doctor.",
+                                    retry=False, fallback=False)
+                else:
+                    LOG.error("Job %s failed: %s", job["id"], type(exc).__name__)
+                    self.store.fail(job, f"The worker could not finish ({type(exc).__name__}).")
+            except LeaseLost:
+                pass
+
+    def tick(self) -> bool:
+        self.local.unload_if_idle()
+        if jobs := self.store.claim(gpu=True):
+            from .kaggle import KaggleBatch
+
+            self.local.close()
+            with self._heartbeat(jobs):
+                KaggleBatch(self, self.kaggle_runner).process(jobs)
+            return True
+        if jobs := self.store.claim():
+            job = jobs[0]
+            with self._heartbeat(jobs), self._handle_failure(job):
+                self._run(job)
+            return True
+        return False
+
+    def decode_job(self, job: dict, destination: Path) -> Audio:
+        if self.stopping.is_set():
+            raise Interrupted
+        return decode(self.store.original(job["note_id"]), destination, self.config.max_seconds)
+
+    def _run(self, job: dict) -> None:
+        with tempfile.TemporaryDirectory(dir=self.store.scratch, prefix="cpu-") as directory:
+            audio = self.decode_job(job, Path(directory) / "audio.wav")
+            engine = job["route_engine"]
+            if engine not in self.config.engines:
+                if engine == "kaggle":
+                    raise EngineError("No private Kaggle notebook is configured or its daily budget is zero.",
+                                      retry=False)
+                raise EngineError("The requested engine is disabled.", retry=False)
+
+            windows = audio.windows(overlap=engine in ("local", "kaggle"))
+            if engine == "kaggle":
+                self.store.wait_for_gpu(job, audio.duration, [asdict(window) for window in windows])
+                return
+
+            model = None
+            if engine == "local":
+                quality = "better" if job["route_quality"] == "best" else job["route_quality"]
+                model = self.config.model(quality, job["language"], job["script"])
+                identity = (model.id, model.revision)
+            elif engine == "fake":
+                identity = (self.fake.id, self.fake.revision)
+            else:
+                identity = self.http.identity(job)
+
+            results = self.prepare(job, audio, windows, *identity)
+            for index, window in enumerate(windows):
+                if self.stopping.is_set():
+                    raise Interrupted
+                if index in results:
+                    continue
+                result = Result() if audio.quiet(window) else self._transcribe(audio.read(window), job, model)
+                self.checkpoint(job, windows, results, index, result)
+            self.complete(job, results)
+
+    def prepare(self, job: dict, audio: Audio, windows: list[Window],
+                model_id: str, revision: str, *, gpu: bool = False) -> dict[int, Result]:
+        status = "waiting_for_gpu" if gpu else "transcribing"
+        saved = self.store.prepare(
+            job, audio.duration, [asdict(window) for window in windows], model_id, revision, status
+        )
+        return {row["index"]: Result.unpack(row) for row in saved}
+
+    def checkpoint(self, job: dict, windows: list[Window], results: dict[int, Result],
+                   index: int, result: Result, *, gpu: bool = False) -> None:
+        summary = summarize(windows, results | {index: result}, job["script"], job["translate"])
+        if gpu:
+            summary["status"] = "transcribing"
+        self.store.save_chunk(job, index, result.pack(), **summary)
+        results[index] = result
+
+    def complete(self, job: dict, results: dict[int, Result]) -> None:
+        if not any(result.words or result.segments for result in results.values()):
+            raise EngineError("No speech was found in the audio.", retry=False, fallback=False)
+        self.store.finish(job)
+
+    def _transcribe(self, samples: bytes, job: dict, model: Model | None) -> Result:
+        if model:
+            return self.local.transcribe(samples, job, model)
+        if job["route_engine"] == "fake":
+            return self.fake.transcribe(samples, job)
+        return self.http.transcribe(samples, job)
+
+
+def serve_worker(config: Config) -> int:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    store = Store(config)
+    stopping = Event()
+
+    def stop(signum, frame):
+        stopping.set()
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    with (store.root / "worker.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            LOG.error("A Likho worker is already running for this data directory.")
+            return 1
+        for old in store.scratch.glob("cpu-*"):
+            if old.is_dir():
+                shutil.rmtree(old)
+        worker = Worker(store, stopping)
+        if config.kaggle_notebook:
+            from .kaggle import ComputeRunner
+
+            ComputeRunner(config).recover()
+        LOG.info("Worker is ready.")
+        try:
+            while not stopping.is_set():
+                try:
+                    if not worker.tick():
+                        stopping.wait(config.poll_seconds)
+                except sqlite3.Error as exc:
+                    LOG.error("SQLite is unavailable (%s). Retrying.", type(exc).__name__)
+                    stopping.wait(2)
+        finally:
+            worker.close()
+        return 0

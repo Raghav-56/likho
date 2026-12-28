@@ -363,7 +363,8 @@ class Store:
                 jobs.append(job)
             return jobs
 
-    def prepare(self, job: dict, duration: float, plan: list, model_id: str, revision: str) -> list[dict]:
+    def prepare(self, job: dict, duration: float, plan: list, model_id: str, revision: str,
+                status: str = "transcribing") -> list[dict]:
         with self.connection(write=True) as db:
             plan_json = json.dumps(plan)
             if (job["actual_engine"], job["model_id"], job["model_revision"], job["chunk_plan"]) != (
@@ -375,7 +376,7 @@ class Store:
                     "segments": "[]", "output_script": None,
                 })
             self._update_claim(db, job, {
-                "status": "transcribing", "actual_engine": job["route_engine"], "model_id": model_id,
+                "status": status, "actual_engine": job["route_engine"], "model_id": model_id,
                 "model_revision": revision, "chunk_plan": plan_json, "chunks_total": len(plan), "error": None,
             })
             db.execute("UPDATE notes SET duration_seconds=? WHERE id=?", (duration, job["note_id"]))
@@ -383,7 +384,7 @@ class Store:
                 "SELECT chunk_index, result FROM chunks WHERE run_id=? ORDER BY chunk_index", (job["id"],)
             ).fetchall()
             job["chunk_plan"] = plan_json
-            return [{ "index": row["chunk_index"], **json.loads(row["result"])} for row in rows]
+            return [{"index": row["chunk_index"], **json.loads(row["result"])} for row in rows]
 
     def wait_for_gpu(self, job: dict, duration: float, plan: list) -> None:
         with self.connection(write=True) as db:
@@ -402,6 +403,12 @@ class Store:
                    ON CONFLICT(run_id,chunk_index) DO UPDATE SET result=excluded.result""",
                 (job["id"], index, json.dumps(payload, ensure_ascii=False)),
             )
+
+    def yield_claim(self, job: dict, *, gpu: bool = False) -> None:
+        self.progress(
+            job, status="waiting_for_gpu" if gpu else "queued", lease_token=None, lease_until=None,
+            attempts=job["attempts"] - 1, route_attempts=job["route_attempts"] - 1, ready_at=time.time(),
+        )
 
     def finish(self, job: dict) -> None:
         now = time.time()

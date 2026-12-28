@@ -79,6 +79,5 @@ CREATE TABLE IF NOT EXISTS telegram_inbox (
     chat_id INTEGER NOT NULL,
     note_id TEXT REFERENCES notes(id) ON DELETE SET NULL,
     run_id TEXT REFERENCES runs(id) ON DELETE SET NULL,
-    next_part INTEGER NOT NULL DEFAULT 0,
     sent INTEGER NOT NULL DEFAULT 0
 );

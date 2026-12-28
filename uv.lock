@@ -324,6 +324,7 @@ dependencies = [
     { name = "fastapi" },
     { name = "httpx" },
     { name = "indic-transliteration" },
+    { name = "numpy" },
     { name = "python-multipart" },
     { name = "uvicorn" },
 ]
@@ -345,6 +346,7 @@ requires-dist = [
     { name = "faster-whisper", marker = "extra == 'local'", specifier = "==1.2.1" },
     { name = "httpx", specifier = ">=0.28,<1" },
     { name = "indic-transliteration", specifier = ">=2.3.75,<2.5" },
+    { name = "numpy", specifier = ">=1.26,<3" },
     { name = "python-multipart", specifier = ">=0.0.22,<1" },
     { name = "uvicorn", specifier = ">=0.41,<1" },
 ]
