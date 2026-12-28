@@ -25,6 +25,7 @@ We sorted each device by error on conversational speech or whole support recordi
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | nemotron | ARM | 15.5 / 7.6 | 18.6 [15.0, 22.4] | 9.8 | 10.5 [8.6, 12.8] | 0.200 | 21.1 | 4 |
 | hi-tiny | ARM | 22.5 / 12.4 | 30.9 [25.9, 36.5] | 20.6 | 19.6 [14.3, 26.4] | 0.137 | 33.0 | 7 |
+| hi-swift | ARM | 102.3 / 118.8 | 103.6 [102.1, 105.3] | 119.4 | 48.1 [37.9, 59.9] | 0.134 | 101.7 | 8 |
 
 ### Hinglish
 
@@ -34,24 +35,30 @@ Except for the original-script column, this table uses the shared Roman spelling
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | nemotron | ARM | 65.9 / 66.8 | 51.8 / 39.0 | 54.1 [43.4, 65.3] | 39.3 | 9.4 [5.2, 14.7] | 0.209 | 56.5 | 4 |
 | hi-tiny | ARM | 105.4 / 104.7 | 104.1 / 84.0 | 99.1 [72.4, 132.3] | 80.1 | 20.2 [14.5, 26.3] | 0.198 | 102.3 | 11 |
+| hi-swift | ARM | 135.0 / 100.0 | 56.8 / 34.4 | 95.5 [49.2, 181.3] | 43.3 | 25.5 [21.3, 30.0] | 0.205 | 59.6 | 5 |
 
 ### CPU cost and controls
 
 | Model | Load, s | Peak RSS, MiB | Joined English RTF | Hindi RTF | Hinglish RTF | Control words |
 | --- | --- | --- | --- | --- | --- | --- |
 | base.en | 0.70 | 429 | 0.051 | n/a | n/a | 0 |
+| hi-swift | 0.42 | 467 | n/a | 0.090 | 0.077 | 0 |
 | hi-tiny | 0.26 | 358 | n/a | 0.119 | 0.155 | 0 |
 | nemotron | 4.39 | 1379 | 0.144 | 0.181 | 0.180 | 0 |
 | parakeet | 8.42 | 1587 | 0.069 | n/a | n/a | 0 |
 | tiny.en | 0.53 | 341 | 0.033 | n/a | n/a | 0 |
 
+Runs with four consecutive repetitions and the number of affected inputs include hi-swift (1), hi-tiny (16).
+
+Runs with empty transcripts for speech and the number of affected inputs include nemotron (2).
+
 <!-- results:end -->
 
-[results.json](results.json) contains timings, per-control word counts, both scripts' error rates and bootstrap ranges. Peak RSS covers the Python process, libraries, VAD and weights. Load time starts after importing faster-whisper, before initialising a model. We used local weights on CPU. GPU load figures can include downloads and imports, so we exclude them from the comparison.
+[results.json](results.json) contains timings, per-control word counts, both scripts' error rates and bootstrap ranges. We flag any sequence of one to eight words that appears four times in succession in a hypothesis when the reference lacks such a repeat. A flag calls for review. A person can also repeat words. Peak RSS covers the Python process, libraries, VAD and weights. Load time starts after importing faster-whisper, before initialising a model. We used local weights on CPU. GPU load figures can include downloads and imports, so we exclude them from the comparison.
 
 ## Test sets
 
-[clips.tsv](clips.tsv) records source IDs, lengths and join order. The seed is 561228. All test recordings are public. The checkout contains no audio, references, speaker profiles or raw hypotheses.
+[clips.tsv](clips.tsv) records source IDs, lengths and join order. The seed is 561228. All test recordings are public. The checkout contains no recordings, speaker profiles or raw hypotheses. The support prompts are public.
 
 | Set | Selection and source | Licence |
 | --- | --- | --- |

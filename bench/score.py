@@ -55,6 +55,16 @@ def roman(text):
     return ' '.join(latin(w) for w in normalize(text).split())
 
 
+def repeats(text):
+    words = normalize(text).split()
+    for width in range(1, 9):
+        for start in range(len(words) - 4 * width + 1):
+            unit = words[start:start + width]
+            if words[start:start + 4 * width] == unit * 4:
+                return True
+    return False
+
+
 def edits(ref, hyp):
     a, b = ref.split(), hyp.split()
     x, y = ''.join(a), ''.join(b)
@@ -80,6 +90,8 @@ def score(rows, run):
     out = {k: run[k] for k in ['model', 'device', 'beam', 'load', 'peak_mib']}
     predictions = run['rows']
     out['controls'] = {}
+    out['repeated'] = []
+    out['empty'] = []
     for group in run['model']['groups'] + ['none']:
         subsets = {}
         for row in rows:
@@ -91,6 +103,10 @@ def score(rows, run):
                 out['controls'][row['name']] = len(hyp.split())
                 continue
             ref = normalize(row['text'])
+            if not hyp:
+                out['empty'].append(row['name'])
+            if repeats(hyp) and not repeats(ref):
+                out['repeated'].append(row['name'])
             values = edits(ref, hyp) + edits(roman(ref), roman(hyp)) + [pred['elapsed'], row['seconds']]
             if 'lattice' in row:
                 from voi_oiwer import oiwer

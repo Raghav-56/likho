@@ -1,6 +1,6 @@
 import unittest
 
-from score import edits, normalize, roman, summarize
+from score import edits, normalize, repeats, roman, summarize
 
 
 class TestNormalization(unittest.TestCase):
@@ -20,6 +20,12 @@ class TestNormalization(unittest.TestCase):
         self.assertEqual(roman('ऑनलाइन बैंकिंग पासवर्ड'), roman('online banking password'))
         self.assertEqual(roman('स्क्रीन पर क्लिक करें'), roman('screen पर click करें'))
         self.assertNotEqual(roman('पासवर्ड'), roman('watchword'))
+
+    def test_repetition(self):
+        self.assertTrue(repeats('start b b b b end'))
+        self.assertTrue(repeats('आप आए आप आए आप आए आप आए'))
+        self.assertFalse(repeats('one two one two one two'))
+        self.assertFalse(repeats(''))
 
     def test_edit_units(self):
         self.assertEqual(edits('आम है', 'आम'), [1, 2, 2, 4])

@@ -20,6 +20,8 @@
       "none-silence-35": 0,
       "none-noise-35": 0
     },
+    "repeated": [],
+    "empty": [],
     "en": {
       "clean": {
         "n": 48,
@@ -103,6 +105,202 @@
       }
     }
   },
+  "cpu-hi-swift-1": {
+    "model": {
+      "id": "Oriserve/Whisper-Hindi2Hinglish-Swift",
+      "revision": "cd0d4d013062d542569135460a79025337df1982",
+      "license": "apache-2.0",
+      "groups": [
+        "hi",
+        "hinglish"
+      ]
+    },
+    "device": "cpu",
+    "beam": 1,
+    "load": 0.42355691362172365,
+    "peak_mib": 466.8125,
+    "controls": {
+      "none-silence-5": 0,
+      "none-noise-5": 0,
+      "none-silence-15": 0,
+      "none-noise-15": 0,
+      "none-silence-35": 0,
+      "none-noise-35": 0
+    },
+    "repeated": [
+      "hinglish-phone-628028_K8YJLqIcMPJ5GftE_0034"
+    ],
+    "empty": [],
+    "hi": {
+      "clean": {
+        "n": 48,
+        "wer": [
+          102.31,
+          101.3,
+          103.35
+        ],
+        "cer": [
+          118.77,
+          116.79,
+          120.9
+        ],
+        "roman_wer": [
+          39.49,
+          36.13,
+          43.01
+        ],
+        "roman_cer": [
+          17.26,
+          14.96,
+          19.75
+        ],
+        "rtf": 0.1351
+      },
+      "phone": {
+        "n": 48,
+        "wer": [
+          103.59,
+          102.11,
+          105.3
+        ],
+        "cer": [
+          119.42,
+          117.31,
+          121.36
+        ],
+        "roman_wer": [
+          46.41,
+          42.43,
+          50.7
+        ],
+        "roman_cer": [
+          22.72,
+          19.45,
+          26.45
+        ],
+        "rtf": 0.1343
+      },
+      "joined": {
+        "wer": 101.67,
+        "roman_wer": 49.72,
+        "last12_edits": 8,
+        "seconds": 264.98,
+        "chunks": 11,
+        "rtf": 0.0898
+      },
+      "monsoon": {
+        "oiwer": [
+          48.14,
+          37.88,
+          59.89
+        ],
+        "n": 32,
+        "wer": [
+          100.26,
+          97.67,
+          102.97
+        ],
+        "cer": [
+          114.36,
+          110.62,
+          117.79
+        ],
+        "roman_wer": [
+          44.64,
+          39.95,
+          50.32
+        ],
+        "roman_cer": [
+          19.79,
+          17.01,
+          22.9
+        ],
+        "rtf": 0.178
+      }
+    },
+    "hinglish": {
+      "clean": {
+        "n": 48,
+        "wer": [
+          97.5,
+          90.06,
+          105.7
+        ],
+        "cer": [
+          91.55,
+          81.31,
+          103.03
+        ],
+        "roman_wer": [
+          56.79,
+          45.82,
+          68.18
+        ],
+        "roman_cer": [
+          34.41,
+          23.86,
+          45.72
+        ],
+        "rtf": 0.1979
+      },
+      "phone": {
+        "n": 48,
+        "wer": [
+          135.0,
+          92.09,
+          223.01
+        ],
+        "cer": [
+          99.96,
+          84.3,
+          120.19
+        ],
+        "roman_wer": [
+          95.54,
+          49.2,
+          181.28
+        ],
+        "roman_cer": [
+          43.28,
+          27.67,
+          63.04
+        ],
+        "rtf": 0.2048
+      },
+      "joined": {
+        "wer": 97.98,
+        "roman_wer": 59.65,
+        "last12_edits": 5,
+        "seconds": 195.0,
+        "chunks": 7,
+        "rtf": 0.0767
+      },
+      "support": {
+        "n": 24,
+        "wer": [
+          74.83,
+          71.45,
+          78.14
+        ],
+        "cer": [
+          75.26,
+          71.22,
+          79.65
+        ],
+        "roman_wer": [
+          25.51,
+          21.31,
+          29.98
+        ],
+        "roman_cer": [
+          9.81,
+          7.15,
+          12.8
+        ],
+        "rtf": 0.1334
+      }
+    }
+  },
   "cpu-hi-tiny-1": {
     "model": {
       "id": "collabora/whisper-tiny-hindi",
@@ -125,6 +323,25 @@
       "none-silence-35": 0,
       "none-noise-35": 0
     },
+    "repeated": [
+      "hi-phone-6909376388382817686",
+      "hinglish-clean-598753_406yMKxIdSDHRf8H_0017",
+      "hinglish-clean-656144_VU6OA7HUqTpQNtm2_0013",
+      "hinglish-clean-791308_kGQKLyQ1HtnUNL1d_0004",
+      "hinglish-phone-791308_kGQKLyQ1HtnUNL1d_0004",
+      "hinglish-clean-388577_LPGZ2Jo8uBX4sx76_0099",
+      "hinglish-phone-388577_LPGZ2Jo8uBX4sx76_0099",
+      "hinglish-clean-161768_ZQC2TFqLsvNDq9bP_0012",
+      "hinglish-phone-161768_ZQC2TFqLsvNDq9bP_0012",
+      "hinglish-phone-478254_aVTioioyNUVPGF4t_0136",
+      "hinglish-clean-137494_fpL6MBSZsci9dyAn_0006",
+      "hinglish-phone-656144_VU6OA7HUqTpQNtm2_0052",
+      "hinglish-clean-628028_K8YJLqIcMPJ5GftE_0078",
+      "hinglish-phone-628028_K8YJLqIcMPJ5GftE_0078",
+      "hinglish-phone-408467_5baFeyjOxK8JQnNG_0039",
+      "hinglish-joined-note"
+    ],
+    "empty": [],
     "hi": {
       "clean": {
         "n": 48,
@@ -319,6 +536,11 @@
       "none-silence-35": 0,
       "none-noise-35": 0
     },
+    "repeated": [],
+    "empty": [
+      "en-phone-common_voice_en_18553335",
+      "en-phone-common_voice_en_18332492"
+    ],
     "en": {
       "clean": {
         "n": 48,
@@ -593,6 +815,8 @@
       "none-silence-35": 0,
       "none-noise-35": 0
     },
+    "repeated": [],
+    "empty": [],
     "en": {
       "clean": {
         "n": 48,
@@ -697,6 +921,8 @@
       "none-silence-35": 0,
       "none-noise-35": 0
     },
+    "repeated": [],
+    "empty": [],
     "en": {
       "clean": {
         "n": 48,

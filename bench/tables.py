@@ -68,6 +68,14 @@ def render(data):
     if gpu:
         sections.append(f"The {len(gpu)} T4 runs produced {sum(sum(r['controls'].values()) for r in gpu)} "
                         f"words across {sum(len(r['controls']) for r in gpu)} control trials.")
+    for key, desc in [('repeated', 'four consecutive repetitions'),
+                      ('empty', 'empty transcripts for speech')]:
+        counts = [f"{name(k)} ({len(r[key])})" for k, r in sorted(data.items()) if r[key]]
+        if counts:
+            sections.append(f"Runs with {desc} and the number of affected inputs include "
+                            + ', '.join(counts) + '.')
+        else:
+            sections.append(f"No run produced {desc}.")
     return '\n\n'.join(sections)
 
 
