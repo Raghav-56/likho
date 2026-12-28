@@ -14,14 +14,18 @@ for line in sys.stdin:
     if match:
         key = match[1]
     elif line.startswith('Checkpoint saved:'):
-        key = 'first_checkpoint'
+        payload = json.loads(target.with_suffix('').read_text())
+        for model, run in payload.items():
+            if run['rows']:
+                events.setdefault(model + '-received', {'seconds': round(time.monotonic() - start, 2)})
+        key = 'last_checkpoint'
     elif line.startswith('Executing cell'):
         key = 'first_cell'
     elif line.startswith('Session ') and 'requested' in line:
         key = 'requested'
     else:
         continue
-    if key not in events:
+    if key not in events or key == 'last_checkpoint':
         events[key] = {'seconds': round(time.monotonic() - start, 2)}
         if match:
             events[key].update(clip=match[4], work_s=float(match[5]))

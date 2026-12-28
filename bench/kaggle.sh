@@ -19,4 +19,4 @@ cd "$KC"
 start=$(python3 -c "import time; print(time.monotonic())")
 uv run --frozen kaggle-compute --notebook "$NOTEBOOK" --label "$LABEL" --internet \
     --start-timeout 420 --run-timeout 4200 "${args[@]}" --env "JOBS=$JOBS" \
-    --checkpoint progress.json "$target" --checkpoint-interval 30 "$here/gpu.py" | python3 -u "$here/timing.py" "$target.timing" "$start"
+    --checkpoint progress.json "$target" --checkpoint-interval "${INTERVAL:-30}" "$here/gpu.py" | python3 -u "$here/timing.py" "$target.timing" "$start"
